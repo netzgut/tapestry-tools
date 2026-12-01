@@ -40,11 +40,12 @@ public final class TapestryPreferences {
     public static final String TEMPLATE_HOVER = "templateHover";
 
     /// Severity of each template check: [#ERROR], [#WARNING] or [#IGNORE].
-    public static final String VALIDATE_COMPONENTS    = "validation.unknownComponents";
-    public static final String VALIDATE_PAGES         = "validation.unknownPages";
-    public static final String VALIDATE_PARAMETERS    = "validation.unknownParameters";
-    public static final String VALIDATE_MESSAGES      = "validation.missingMessages";
-    public static final String VALIDATE_COMPONENT_IDS = "validation.unusedComponentIds";
+    public static final String VALIDATE_COMPONENTS     = "validation.unknownComponents";
+    public static final String VALIDATE_PAGES          = "validation.unknownPages";
+    public static final String VALIDATE_PARAMETERS     = "validation.unknownParameters";
+    public static final String VALIDATE_MESSAGES       = "validation.missingMessages";
+    public static final String VALIDATE_COMPONENT_IDS  = "validation.unusedComponentIds";
+    public static final String VALIDATE_ROOT_CONTAINER = "validation.rootContainer";
 
     /// Common prefix of the validation keys, to notice changes.
     public static final String VALIDATION_PREFIX = "validation.";
@@ -102,6 +103,8 @@ public final class TapestryPreferences {
             defaults.put(VALIDATE_MESSAGES, WARNING);
             // A component id needs neither a field nor a handler
             defaults.put(VALIDATE_COMPONENT_IDS, IGNORE);
+            // Any root element works; wrapping it in a container is a house style
+            defaults.put(VALIDATE_ROOT_CONTAINER, IGNORE);
         }
     }
 

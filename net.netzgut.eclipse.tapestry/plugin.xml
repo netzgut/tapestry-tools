@@ -169,6 +169,13 @@
       <persistent value="true"/>
    </extension>
 
+   <!-- Quick fixes for template problems: in the Problems view, and with Ctrl+1 on the annotation. -->
+   <extension point="org.eclipse.ui.ide.markerResolution">
+      <markerResolutionGenerator
+            markerType="net.netzgut.eclipse.tapestry.templateProblem"
+            class="net.netzgut.eclipse.tapestry.internal.ui.TemplateFixResolution$Generator"/>
+   </extension>
+
    <!-- Template hover, like content assist for both XML editors and all XML files. WTP asks its documentation
         hovers by partition: XML_DEFAULT covers tags and text. -->
    <extension point="org.eclipse.ui.genericeditor.hoverProviders">
@@ -181,6 +188,11 @@
       <documentationTextHover
             class="net.netzgut.eclipse.tapestry.internal.ui.TemplateTextHover"
             target="org.eclipse.wst.xml.XML_DEFAULT, org.eclipse.wst.sse.ST_DEFAULT"/>
+      <!-- WTP's XML editor ignores marker resolutions on Ctrl+1 and asks quick assist processors by partition -->
+      <provisionalConfiguration
+            type="org.eclipse.jface.text.quickassist.IQuickAssistProcessor"
+            class="net.netzgut.eclipse.tapestry.internal.ui.TemplateQuickAssistProcessor"
+            target="org.eclipse.wst.xml.XML_DEFAULT, org.eclipse.wst.xml.XML_COMMENT, org.eclipse.wst.sse.ST_DEFAULT"/>
    </extension>
 
    <!-- Java editor content assist. The category shows up (and can be disabled) in

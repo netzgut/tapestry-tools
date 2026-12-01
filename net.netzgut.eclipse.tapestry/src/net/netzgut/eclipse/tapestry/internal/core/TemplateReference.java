@@ -291,10 +291,15 @@ public record TemplateReference(Kind kind, String value, int offset, int length)
         return qualifiedName.substring(qualifiedName.indexOf(':') + 1);
     }
 
-    /// The Tapestry 5 template namespace of any schema version, e.g.
-    /// `http://tapestry.apache.org/schema/tapestry_5_4.xsd`.
+    /// The Tapestry 5 template namespace of any schema version,
+    /// e.g. `http://tapestry.apache.org/schema/tapestry_5_4.xsd`.
     static boolean isTapestryNamespace(String uri) {
         return uri.startsWith(TAPESTRY_NAMESPACE_HTTP) || uri.startsWith(TAPESTRY_NAMESPACE_HTTPS);
+    }
+
+    /// The Tapestry template, parameter or library namespace.
+    static boolean isTemplateNamespace(String uri) {
+        return isTapestryNamespace(uri) || uri.startsWith(LIBRARY_NAMESPACE_PREFIX) || uri.equals(PARAMETER_NAMESPACE);
     }
 
     record Namespaces(Set<String> tapestry, Map<String, String> libraries, Set<String> parameters) {

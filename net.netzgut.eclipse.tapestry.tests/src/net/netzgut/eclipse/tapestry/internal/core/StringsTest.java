@@ -100,4 +100,48 @@ class StringsTest {
         // ASSERT
         assertEquals(expectedCount, result);
     }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+        # VALUE        | OFFSET | EXPECTED
+        'a  b'         | 3      | 1
+        'a b'          | 1      | 1
+        '  b'          | 2      | 0
+        """)
+    void findsTheWhitespaceBeforeAnOffset(String value, int offset, int expected) {
+        // ACT
+        int start = Strings.whitespaceStart(value, offset);
+
+        // ASSERT
+        assertEquals(expected, start);
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+        # VALUE        | LINE_START | EXPECTED
+        'a\\n  \\nb'     | 2          | true
+        'a\\n  b'       | 2          | false
+        'a\\n'          | 2          | true
+        """)
+    void recognizesBlankLines(String value, int lineStart, boolean expected) {
+        // ARRANGE
+        String text = value.replace("\\n", "\n");
+
+        // ACT
+        boolean blank = Strings.isBlankLine(text, lineStart);
+
+        // ASSERT
+        assertEquals(expected, blank);
+    }
+
+    @Test
+    void detectsWindowsLineSeparators() {
+        // ACT
+        String windows = Strings.lineSeparator("a\r\nb");
+        String unix = Strings.lineSeparator("a\nb");
+
+        // ASSERT
+        assertEquals("\r\n", windows);
+        assertEquals("\n", unix);
+    }
 }

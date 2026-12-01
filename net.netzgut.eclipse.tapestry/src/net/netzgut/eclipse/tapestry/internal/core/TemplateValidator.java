@@ -31,7 +31,8 @@ import org.eclipse.jdt.core.JavaCore;
 
 /// Finds references in a template that Tapestry can't resolve: unknown component types, mixins and
 /// pages, parameters Tapestry would ignore or reject, message keys in none of the catalogs, and
-/// (optionally) component ids without a field or event handler.
+/// (optionally) component ids without a field or event handler and root elements other than
+/// `<t:container>`.
 ///
 /// A validator is meant for one run over one or more templates of a project: it remembers what
 /// it resolved.
@@ -43,7 +44,8 @@ public final class TemplateValidator {
         UNKNOWN_PAGE(TapestryPreferences.VALIDATE_PAGES),
         UNKNOWN_PARAMETER(TapestryPreferences.VALIDATE_PARAMETERS),
         MISSING_MESSAGE(TapestryPreferences.VALIDATE_MESSAGES),
-        UNKNOWN_COMPONENT_ID(TapestryPreferences.VALIDATE_COMPONENT_IDS);
+        UNKNOWN_COMPONENT_ID(TapestryPreferences.VALIDATE_COMPONENT_IDS),
+        ROOT_NOT_CONTAINER(TapestryPreferences.VALIDATE_ROOT_CONTAINER);
 
         /// The preference holding this check's severity.
         public final String preference;
@@ -53,10 +55,22 @@ public final class TemplateValidator {
         }
     }
 
+    /// The quick fix a problem offers.
+    public enum Fix {
+        REMOVE_ATTRIBUTE,
+        WRAP_IN_CONTAINER
+    }
+
+    /// @param fix the quick fix, or `null` for none
     public record Problem(Check check, //
                           String message,
                           int offset,
-                          int length) {
+                          int length,
+                          Fix fix) {
+
+        public Problem(Check check, String message, int offset, int length) {
+            this(check, message, offset, length, null);
+        }
     }
 
     /// Where Tapestry's built-in messages are, merged into every catalog.
@@ -92,9 +106,8 @@ public final class TemplateValidator {
         List<Problem> problems = new ArrayList<>();
         TemplateReference.Namespaces namespaces = TemplateReference.Namespaces.of(content);
         List<IType> classes = null;
-        for (int start = TemplateReference.nextTag(content, 0);
-             start >= 0 && !this.monitor.isCanceled();
-             start = TemplateReference.nextTag(content, start + 1)) {
+        for (int start = TemplateReference.nextTag(content, 0); start >= 0 && !this.monitor.isCanceled(); start =
+            TemplateReference.nextTag(content, start + 1)) {
             TemplateReference.Tag tag;
             if (content.startsWith("</", start)) {
                 tag = null;
@@ -113,6 +126,10 @@ public final class TemplateValidator {
 
         if (this.checks.contains(Check.MISSING_MESSAGE)) {
             validateMessages(template, content, problems);
+        }
+
+        if (this.checks.contains(Check.ROOT_NOT_CONTAINER)) {
+            validateRoot(content, problems);
         }
 
         problems.sort(Comparator.comparing(Problem::offset));
@@ -261,7 +278,8 @@ public final class TemplateValidator {
                                                               + name
                                                               + "' and doesn't support informal parameters, so Tapestry ignores it",
                                      nameOffset,
-                                     name.length()));
+                                     name.length(),
+                                     Fix.REMOVE_ATTRIBUTE));
         }
     }
 
@@ -281,9 +299,7 @@ public final class TemplateValidator {
 
         Model model = model(types.get(0));
         String lowerName = reference.name().toLowerCase(Locale.ROOT);
-        if (model.informal()
-            || model.implicitMixins()
-            || model.parameters().contains(lowerName)) {
+        if (model.informal() || model.implicitMixins() || model.parameters().contains(lowerName)) {
             return;
         }
 
@@ -295,6 +311,24 @@ public final class TemplateValidator {
                                                           + "'",
                                  reference.offset(),
                                  reference.length()));
+    }
+
+    /// A root element other than `<t:container>`, if [RootContainer#wrap(String)] can fix it: an
+    /// unfinished template gets no marker whose quick fix would do nothing.
+    private static void validateRoot(String content, List<Problem> problems) {
+        TemplateReference.Tag root = RootContainer.uncontainedRoot(content);
+        if (root == null || RootContainer.wrap(content) == null) {
+            return;
+        }
+
+        String name = root.name();
+        int nameOffset = root.nameOffset();
+        int nameLength = name.length();
+        problems.add(new Problem(Check.ROOT_NOT_CONTAINER,
+                                 "Root element <" + name + "> is not wrapped in a <t:container>",
+                                 nameOffset,
+                                 nameLength,
+                                 Fix.WRAP_IN_CONTAINER));
     }
 
     private void validateMessages(IFile template, String content, List<Problem> problems) throws CoreException {

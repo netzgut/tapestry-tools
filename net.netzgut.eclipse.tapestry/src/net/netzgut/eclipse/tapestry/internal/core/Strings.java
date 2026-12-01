@@ -74,6 +74,47 @@ public final class Strings {
                    .replace("&amp;", "&");
     }
 
+    /// The start of the whitespace that ends right before `offset`; `offset` itself if there
+    /// is none.
+    public static int whitespaceStart(String value, int offset) {
+        int start = offset;
+        while (start > 0) {
+            char previous = value.charAt(start - 1);
+            if (!Character.isWhitespace(previous)) {
+                break;
+            }
+
+            start--;
+        }
+
+        return start;
+    }
+
+    /// Whether the line starting at `lineStart` has nothing but whitespace.
+    public static boolean isBlankLine(String value, int lineStart) {
+        for (int i = lineStart; i < value.length(); i++) {
+            char c = value.charAt(i);
+            if (c == '\n') {
+                return true;
+            }
+
+            if (!Character.isWhitespace(c)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// `"\r\n"` if `value` uses it, otherwise `"\n"`.
+    public static String lineSeparator(String value) {
+        if (value.contains("\r\n")) {
+            return "\r\n";
+        }
+
+        return "\n";
+    }
+
     /// Counts the occurences of a character.
     public static long count(String value, char characterToCount) {
         return value.chars() //

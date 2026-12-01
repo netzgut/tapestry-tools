@@ -78,9 +78,10 @@ In templates, hovering a component, mixin or page shows its Javadoc and paramete
 Templates get problem markers for:
 
 *   Unknown component types, mixins and pages
-*   Parameters the component doesn't declare (unless `@SupportInformalParameters`)
+*   Parameters the component doesn't declare (unless `@SupportInformalParameters`), with a quick fix that removes the attribute
 *   `message:` keys that are in no related catalog
 *   Optionally, component ids without a field or event handler
+*   Optionally, a root element other than `<t:container>`, with a quick fix that wraps it in one
 
 Templates are checked when saved, and all templates of a project when its classes or catalogs change.
 

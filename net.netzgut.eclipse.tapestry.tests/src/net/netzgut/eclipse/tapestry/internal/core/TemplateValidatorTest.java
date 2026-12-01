@@ -2,6 +2,7 @@ package net.netzgut.eclipse.tapestry.internal.core;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
@@ -112,6 +113,30 @@ class TemplateValidatorTest {
     }
 
     @Test
+    void offersFixesForIgnoredAttributesAndRootsOnly() throws CoreException {
+        // ARRANGE
+        String content = HEADER + """
+            <t:table sorce="x"><p:head/></t:table>
+            </html>
+            """;
+        Set<TemplateValidator.Check> checks = EnumSet.of(TemplateValidator.Check.UNKNOWN_PARAMETER,
+                                                         TemplateValidator.Check.ROOT_NOT_CONTAINER);
+        TemplateValidator validator = new TemplateValidator(app.javaProject, checks, new NullProgressMonitor());
+
+        // ACT
+        List<TemplateValidator.Problem> problems = validator.validate(template, content);
+
+        // ASSERT
+        List<TemplateValidator.Fix> fixes = problems.stream()
+                                                    .map(TemplateValidator.Problem::fix)
+                                                    .toList();
+        List<TemplateValidator.Fix> expected = Arrays.asList(TemplateValidator.Fix.WRAP_IN_CONTAINER,
+                                                             TemplateValidator.Fix.REMOVE_ATTRIBUTE,
+                                                             null);
+        assertEquals(expected, fixes);
+    }
+
+    @Test
     void reportsMissingMessages() throws CoreException {
         // ACT
         List<String> reported = problems("""
@@ -140,12 +165,44 @@ class TemplateValidatorTest {
         assertEquals(List.of("UNKNOWN_COMPONENT_ID other"), reportedWithIdCheck);
     }
 
+    @Test
+    void reportsRootOtherThanContainerOnlyWhenAsked() throws CoreException {
+        // ARRANGE
+        String div = "<div xmlns:t=\"http://tapestry.apache.org/schema/tapestry_5_4.xsd\" t:type=\"table\"/>";
+        String container = "<t:container xmlns:t=\"http://tapestry.apache.org/schema/tapestry_5_4.xsd\"/>";
+        String unfinished = "<div><p>unfinished";
+        String unfinishedRoot = "<div class=\"a\"\n<p>x</p>";
+        Set<TemplateValidator.Check> withoutRootCheck = EnumSet.of(TemplateValidator.Check.UNKNOWN_COMPONENT);
+        Set<TemplateValidator.Check> withRootCheck = EnumSet.of(TemplateValidator.Check.ROOT_NOT_CONTAINER);
+
+        // ACT
+        List<String> reportedWithoutRootCheck = templateProblems(div, withoutRootCheck);
+        List<String> reportedWithRootCheck = templateProblems(div, withRootCheck);
+        List<String> reportedForContainer = templateProblems(container, withRootCheck);
+        List<String> reportedForUnfinished = templateProblems(unfinished, withRootCheck);
+        List<String> reportedForUnfinishedRoot = templateProblems(unfinishedRoot, withRootCheck);
+
+        // ASSERT
+        assertEquals(List.of(), reportedWithoutRootCheck);
+        assertEquals(List.of("ROOT_NOT_CONTAINER div"), reportedWithRootCheck);
+        assertEquals(List.of(), reportedForContainer);
+        assertEquals(List.of(), reportedForUnfinished);
+        assertEquals(List.of(), reportedForUnfinishedRoot);
+    }
+
     private static List<String> problems(String body) throws CoreException {
-        return problems(body, EnumSet.complementOf(EnumSet.of(TemplateValidator.Check.UNKNOWN_COMPONENT_ID)));
+        EnumSet<TemplateValidator.Check> optional = EnumSet.of(TemplateValidator.Check.UNKNOWN_COMPONENT_ID,
+                                                           TemplateValidator.Check.ROOT_NOT_CONTAINER);
+        EnumSet<TemplateValidator.Check> checks = EnumSet.complementOf(optional);
+        return problems(body, checks);
     }
 
     private static List<String> problems(String body, Set<TemplateValidator.Check> checks) throws CoreException {
-        String content = HEADER + body;
+        return templateProblems(HEADER + body, checks);
+    }
+
+    private static List<String> templateProblems(String content, Set<TemplateValidator.Check> checks)
+        throws CoreException {
         return new TemplateValidator(app.javaProject,
                                      checks,
                                      new NullProgressMonitor()).validate(template, content).stream()
