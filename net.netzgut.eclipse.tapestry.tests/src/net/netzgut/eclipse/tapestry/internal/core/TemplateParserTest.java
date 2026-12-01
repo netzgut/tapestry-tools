@@ -21,6 +21,7 @@ class TemplateParserTest {
           </t:form>
           <form t:type="form" t:id="search"></form>
           <t:actionlink id="delete">x</t:actionlink>
+          <t:actionlink t:id="save" mixins="confirm">x</t:actionlink>
           <a t:type="eventlink" t:id="reload" event="refresh">x</a>
           <t:eventlink t:id="dynamic" event="prop:eventName">x</t:eventlink>
           <input t:type="textfield" t:id="city" t:mixins="autocomplete::before:other, zoneRefresh"/>
@@ -40,7 +41,8 @@ class TemplateParserTest {
         assertEquals(List.of(new ComponentUsage("loginForm", "form", List.of(), Set.of()),
                              new ComponentUsage(null, "submit", List.of(), Set.of()),
                              new ComponentUsage("search", "form", List.of(), Set.of()),
-                             new ComponentUsage("delete", "actionlink", List.of(), Set.of()),
+                             new ComponentUsage(null, "actionlink", List.of(), Set.of()),
+                             new ComponentUsage("save", "actionlink", List.of(), Set.of()),
                              new ComponentUsage("reload", "eventlink", List.of(), Set.of("refresh")),
                              new ComponentUsage("dynamic", "eventlink", List.of(), Set.of()),
                              new ComponentUsage("city", "textfield", List.of("autocomplete", "zoneRefresh"), Set.of()),

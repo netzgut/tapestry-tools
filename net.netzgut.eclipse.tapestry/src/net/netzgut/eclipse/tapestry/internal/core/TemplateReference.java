@@ -234,9 +234,9 @@ public record TemplateReference(Kind kind, String value, int offset, int length)
         for (Attribute attribute : tag.attributes()) {
             String attributePrefix = prefix(attribute.name());
             String name = localName(attribute.name()).toLowerCase(Locale.ROOT);
+            // Like Tapestry, only t:id and t:mixins; without the prefix they are parameters, even on
+            // component elements (<t:zone t:id="zone" id="clientId">)
             boolean tapestryAttribute = namespaces.isTapestry(attributePrefix);
-            // On component elements, parameters need no prefix
-            boolean parameter = tapestryAttribute || (attributePrefix == null && componentElement);
 
             switch (name) {
                 case "type" -> {
@@ -248,14 +248,14 @@ public record TemplateReference(Kind kind, String value, int offset, int length)
                 }
 
                 case "id" -> {
-                    if (parameter) {
+                    if (tapestryAttribute) {
                         TemplateReference id = attribute.reference(Kind.COMPONENT_ID);
                         references.add(id);
                     }
                 }
 
                 case "mixins" -> {
-                    if (parameter) {
+                    if (tapestryAttribute) {
                         List<TemplateReference> mixins = attribute.mixins(incomplete);
                         references.addAll(mixins);
                     }

@@ -130,12 +130,18 @@ class TemplateValidatorTest {
             <div t:type="table" class="striped"/>
             <t:table t:mixins="highlight" color="red"/>
             <t:box anything="goes"/>
+            <t:table source="x" id="client"/>
+            <t:box id="client"/>
             <t:table><p:empty/><p:head/></t:table>
             <t:box><p:anything/></t:box>
             """);
 
         // ASSERT
-        assertEquals(List.of("UNKNOWN_PARAMETER sorce", "UNKNOWN_PARAMETER class", "UNKNOWN_PARAMETER head"), reported);
+        assertEquals(List.of("UNKNOWN_PARAMETER sorce",
+                             "UNKNOWN_PARAMETER class",
+                             "UNKNOWN_PARAMETER id",
+                             "UNKNOWN_PARAMETER head"),
+                     reported);
     }
 
     @Test

@@ -23,7 +23,8 @@ public record ParameterReference(String component,
                                  Set<String> present,
                                  boolean block) {
 
-    /// Tapestry attributes on component tags that aren't parameters.
+    /// Tapestry attributes on component tags that aren't parameters, with the Tapestry prefix only:
+    /// `id` without it is a parameter like any other, as in Tapestry.
     private static final Set<String> RESERVED = Set.of("id", //
                                                        "type",
                                                        "mixins");
@@ -152,7 +153,7 @@ public record ParameterReference(String component,
 
         String name = TemplateReference.localName(token);
         String lowerCaseName = name.toLowerCase(Locale.ROOT);
-        if (RESERVED.contains(lowerCaseName)) {
+        if (prefix != null && RESERVED.contains(lowerCaseName)) {
             return null;
         }
 

@@ -55,7 +55,6 @@ class TemplateReferenceTest {
         assertReference(Kind.MIXIN, "autocomplete", "autocomplete");
         assertReference(Kind.MIXIN, "zoneUpdater", "zoneUpdater");
         assertReference(Kind.COMPONENT_ID, "loginForm", "loginForm");
-        assertReference(Kind.COMPONENT_ID, "go", "go\"");
         assertReference(Kind.PAGE, "admin/Index", "admin/Index");
     }
 
@@ -70,6 +69,7 @@ class TemplateReferenceTest {
     @ParameterizedTest
     @ValueSource(
         strings = { "target", //
+                    "go\"",
                     "notAnId",
                     "body>",
                     "commented",
@@ -98,7 +98,7 @@ class TemplateReferenceTest {
         List<String> ids = TemplateReference.componentIds(TEMPLATE).stream().map(TemplateReference::value).toList();
 
         // ASSERT
-        assertEquals(List.of("loginForm", "go", "city"), ids);
+        assertEquals(List.of("loginForm", "city"), ids, "a plain id is a parameter, as in Tapestry");
     }
 
     @Test

@@ -80,28 +80,13 @@ public final class TemplateParser {
             }
 
             type = localName.replace('.', '/'); // <t:layout.header> is layout/Header
-            // On component elements, parameters (including id, mixins, event) need no prefix
-            if (id == null) {
-                id = plainAttribute(reader, "id");
-            }
-
-            if (mixins == null) {
-                mixins = plainAttribute(reader, "mixins");
-            }
-
+            // Parameters like event need no prefix on component elements. id and mixins without one
+            // are parameters too, as in Tapestry: only t:id and t:mixins name the component and its mixins.
             event = plainAttribute(reader, "event");
         }
         else if (libraryElement) {
             String library = namespace.substring(LIBRARY_NAMESPACE_PREFIX.length());
             type = library + "/" + localName.replace('.', '/');
-            if (id == null) {
-                id = plainAttribute(reader, "id");
-            }
-
-            if (mixins == null) {
-                mixins = plainAttribute(reader, "mixins");
-            }
-
             event = plainAttribute(reader, "event");
         }
         else {

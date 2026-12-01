@@ -281,8 +281,9 @@ public final class TemplateValidator {
             String prefix = TemplateReference.prefix(attribute.name());
             String name = TemplateReference.localName(attribute.name());
             String lowerCase = name.toLowerCase(Locale.ROOT);
+            boolean reserved = prefix != null && RESERVED.contains(lowerCase); // t:id, not id
             if ((prefix != null && !namespaces.isTapestry(prefix))
-                || RESERVED.contains(lowerCase)
+                || reserved
                 || name.contains(".")
                 || model.parameters().contains(lowerCase)
                 || mixinParameters.contains(lowerCase)) {
