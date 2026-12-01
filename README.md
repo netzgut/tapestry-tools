@@ -83,6 +83,7 @@ Templates get problem markers for:
 *   Component and block ids used twice in a template, as errors, as Tapestry fails to load the page
 *   `message:` keys that are in no related catalog, with a quick fix that adds them to the catalog of the page or component
 *   Optionally, component ids without a field or event handler
+*   Optionally, comments Tapestry sends to the client, with a quick fix that wraps them in `<t:remove>`
 *   Optionally, a root element other than `<t:container>`, with a quick fix that wraps it in one
 
 Templates are checked when saved, and all templates of a project when its classes or catalogs change.

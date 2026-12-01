@@ -253,6 +253,32 @@ class TemplateValidatorTest {
     }
 
     @Test
+    void reportsRenderedCommentsWithFixInsideTheRootIfThePrefixIsDeclared() throws CoreException {
+        // ARRANGE
+        String declared = "<!-- license -->\n" + HEADER + "<!-- note --><t:remove><!-- kept --></t:remove></html>";
+        String undeclared = "<div><!-- note --></div>";
+        Set<TemplateValidator.Check> checks = EnumSet.of(TemplateValidator.Check.RENDERED_COMMENT);
+        TemplateValidator validator = new TemplateValidator(app.javaProject, checks, new NullProgressMonitor());
+
+        // ACT
+        List<TemplateValidator.Problem> declaredProblems = validator.validate(template, declared);
+        List<TemplateValidator.Problem> undeclaredProblems = validator.validate(template, undeclared);
+
+        // ASSERT
+        List<String> declaredTexts = declaredProblems.stream()
+                                                     .map(problem -> declared.substring(problem.offset(),
+                                                                                        problem.offset()
+                                                                                                         + problem.length()))
+                                                     .toList();
+        List<TemplateValidator.Fix> declaredFixes = declaredProblems.stream()
+                                                                    .map(TemplateValidator.Problem::fix)
+                                                                    .toList();
+        assertEquals(List.of("<!--", "<!--"), declaredTexts, "the opener only: a comment can be too long for a marker");
+        assertEquals(Arrays.asList(null, TemplateValidator.Fix.WRAP_IN_REMOVE), declaredFixes);
+        assertEquals(null, undeclaredProblems.get(0).fix());
+    }
+
+    @Test
     void reportsMissingMessages() throws CoreException {
         // ACT
         List<String> reported = problems("""
@@ -310,6 +336,7 @@ class TemplateValidatorTest {
         EnumSet<TemplateValidator.Check> testedAlone = EnumSet.of(TemplateValidator.Check.UNKNOWN_COMPONENT_ID,
                                                               TemplateValidator.Check.MISSING_PARAMETER,
                                                               TemplateValidator.Check.DUPLICATE_ID,
+                                                              TemplateValidator.Check.RENDERED_COMMENT,
                                                               TemplateValidator.Check.ROOT_NOT_CONTAINER);
         EnumSet<TemplateValidator.Check> checks = EnumSet.complementOf(testedAlone);
         return problems(body, checks);

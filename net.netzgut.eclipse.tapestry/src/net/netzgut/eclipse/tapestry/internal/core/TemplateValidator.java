@@ -29,10 +29,11 @@ import org.eclipse.jdt.core.IType;
 import org.eclipse.jdt.core.ITypeHierarchy;
 import org.eclipse.jdt.core.JavaCore;
 
-/// Finds references in a template that Tapestry can't resolve: unknown component types, mixins and
-/// pages, parameters Tapestry would ignore or reject, required parameters without a binding, message keys in none of the catalogs, and
-/// (optionally) component ids without a field or event handler and root elements other than
-/// `<t:container>`.
+/// Finds what Tapestry can't resolve or rejects in a template: unknown component types, mixins and
+/// pages, parameters Tapestry would ignore or reject, required parameters without a binding,
+/// component and block ids used twice, and message keys in none of the catalogs. Optionally also
+/// component ids without a field or event handler, comments rendered to the client and root
+/// elements other than `<t:container>`.
 ///
 /// A validator is meant for one run over one or more templates of a project: it remembers what
 /// it resolved.
@@ -47,6 +48,7 @@ public final class TemplateValidator {
         MISSING_MESSAGE(TapestryPreferences.VALIDATE_MESSAGES),
         UNKNOWN_COMPONENT_ID(TapestryPreferences.VALIDATE_COMPONENT_IDS),
         DUPLICATE_ID(TapestryPreferences.VALIDATE_DUPLICATE_IDS),
+        RENDERED_COMMENT(TapestryPreferences.VALIDATE_RENDERED_COMMENTS),
         ROOT_NOT_CONTAINER(TapestryPreferences.VALIDATE_ROOT_CONTAINER);
 
         /// The preference holding this check's severity.
@@ -61,7 +63,8 @@ public final class TemplateValidator {
     public enum Fix {
         REMOVE_ATTRIBUTE,
         WRAP_IN_CONTAINER,
-        ADD_MESSAGE
+        ADD_MESSAGE,
+        WRAP_IN_REMOVE
     }
 
     /// @param fix the quick fix, or `null` for none
@@ -147,6 +150,10 @@ public final class TemplateValidator {
 
         if (this.checks.contains(Check.DUPLICATE_ID)) {
             validateDuplicateIds(content, namespaces, problems);
+        }
+
+        if (this.checks.contains(Check.RENDERED_COMMENT)) {
+            validateComments(content, problems);
         }
 
         problems.sort(Comparator.comparing(Problem::offset));
@@ -420,7 +427,7 @@ public final class TemplateValidator {
                 if (content.startsWith("</", start)) {
                     removeDepth = Math.max(0, removeDepth - 1);
                 }
-                else if (!isSelfClosing(content, tag)) {
+                else if (!tag.isSelfClosing(content)) {
                     removeDepth++;
                 }
 
@@ -487,9 +494,27 @@ public final class TemplateValidator {
                                  id.length()));
     }
 
-    private static boolean isSelfClosing(String content, TemplateReference.Tag tag) {
-        int end = tag.end();
-        return end < content.length() && content.charAt(end) == '>' && content.charAt(end - 1) == '/';
+    /// HTML comments Tapestry sends to the client, marked at their `<!--`: a whole comment can be
+    /// too long for a marker attribute. The quick fix needs a declared prefix for Tapestry's
+    /// namespace and a comment inside the root element.
+    private static void validateComments(String content, List<Problem> problems) {
+        String prefix = RenderedComments.tapestryPrefix(content);
+        for (RenderedComments.Comment comment : RenderedComments.find(content)) {
+            String message;
+            Fix fix = null;
+            if (comment.insideRoot()) {
+                message = "Tapestry sends this comment to the client; inside <t:remove> it stays on the server";
+                if (prefix != null) {
+                    fix = Fix.WRAP_IN_REMOVE;
+                }
+            }
+            else {
+                message = "Tapestry sends this comment to the client; "
+                          + "move it into the root element, inside <t:remove>, to keep it on the server";
+            }
+
+            problems.add(new Problem(Check.RENDERED_COMMENT, message, comment.offset(), "<!--".length(), fix));
+        }
     }
 
     /// A root element other than `<t:container>`, if [RootContainer#wrap(String)] can fix it: an

@@ -33,6 +33,7 @@ import org.eclipse.ui.views.markers.WorkbenchMarkerResolution;
 import net.netzgut.eclipse.tapestry.internal.core.AttributeRemoval;
 import net.netzgut.eclipse.tapestry.internal.core.MessageCatalogs;
 import net.netzgut.eclipse.tapestry.internal.core.NewResource;
+import net.netzgut.eclipse.tapestry.internal.core.RenderedComments;
 import net.netzgut.eclipse.tapestry.internal.core.RootContainer;
 import net.netzgut.eclipse.tapestry.internal.core.TemplateEdit;
 import net.netzgut.eclipse.tapestry.internal.core.TemplateLocator;
@@ -40,8 +41,8 @@ import net.netzgut.eclipse.tapestry.internal.core.TemplateValidation;
 import net.netzgut.eclipse.tapestry.internal.core.TemplateValidator;
 
 /// The quick fix of a template problem, named by the marker's [TemplateValidation#FIX] attribute:
-/// remove an attribute Tapestry ignores, wrap the root element in a `<t:container>`, or add a
-/// missing message key to the catalog of the template's class.
+/// remove an attribute Tapestry ignores, wrap the root element in a `<t:container>`, add a missing
+/// message key to the catalog of the template's class, or wrap a comment in `<t:remove>`.
 ///
 /// Edits go through the file buffer, so an open editor shows them; a file without unsaved changes
 /// is saved right away. Several fixes in one template are applied from the end backwards, so the
@@ -81,6 +82,7 @@ public final class TemplateFixResolution extends WorkbenchMarkerResolution {
             case REMOVE_ATTRIBUTE -> "Remove the attribute Tapestry ignores";
             case WRAP_IN_CONTAINER -> "Wrap root element in <t:container>";
             case ADD_MESSAGE -> "Add the missing key to the catalog";
+            case WRAP_IN_REMOVE -> "Wrap comment in <t:remove>";
         };
     }
 
@@ -93,6 +95,8 @@ public final class TemplateFixResolution extends WorkbenchMarkerResolution {
                                       + "element and indents the root element one level.";
             case ADD_MESSAGE -> "Appends the key with an empty value to the catalog of the page or component, "
                                 + "creating the catalog if needed, and opens the catalog to fill in the text.";
+            case WRAP_IN_REMOVE -> "Tapestry drops the content of <t:remove> while parsing the template, so the "
+                                   + "comment no longer reaches the client.";
         };
     }
 
@@ -298,6 +302,10 @@ public final class TemplateFixResolution extends WorkbenchMarkerResolution {
             }
             case WRAP_IN_CONTAINER -> RootContainer.wrap(content);
             case ADD_MESSAGE -> null; // edits the catalog, see addMessages
+            case WRAP_IN_REMOVE -> {
+                int start = problem.getAttribute(IMarker.CHAR_START, -1);
+                yield RenderedComments.wrap(content, start);
+            }
         };
     }
 

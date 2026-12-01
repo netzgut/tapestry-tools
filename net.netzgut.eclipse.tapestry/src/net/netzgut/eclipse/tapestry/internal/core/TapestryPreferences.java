@@ -47,6 +47,7 @@ public final class TapestryPreferences {
     public static final String VALIDATE_MESSAGES            = "validation.missingMessages";
     public static final String VALIDATE_COMPONENT_IDS       = "validation.unusedComponentIds";
     public static final String VALIDATE_DUPLICATE_IDS       = "validation.duplicateIds";
+    public static final String VALIDATE_RENDERED_COMMENTS   = "validation.renderedComments";
     public static final String VALIDATE_ROOT_CONTAINER      = "validation.rootContainer";
 
     /// Common prefix of the validation keys, to notice changes.
@@ -109,6 +110,8 @@ public final class TapestryPreferences {
             defaults.put(VALIDATE_COMPONENT_IDS, IGNORE);
             // Tapestry fails to load the page
             defaults.put(VALIDATE_DUPLICATE_IDS, ERROR);
+            // Comments are often meant for the client, or harmless there
+            defaults.put(VALIDATE_RENDERED_COMMENTS, IGNORE);
             // Any root element works; wrapping it in a container is a house style
             defaults.put(VALIDATE_ROOT_CONTAINER, IGNORE);
         }

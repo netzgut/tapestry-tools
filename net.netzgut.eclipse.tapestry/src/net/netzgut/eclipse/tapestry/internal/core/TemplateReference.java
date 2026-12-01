@@ -355,6 +355,13 @@ public record TemplateReference(Kind kind, String value, int offset, int length)
 
     record Tag(String name, int nameOffset, List<Attribute> attributes, int end) {
 
+        /// Whether this complete start tag closes itself (`<br/>`).
+        boolean isSelfClosing(String template) {
+            return this.end < template.length()
+                   && template.charAt(this.end) == '>'
+                   && template.charAt(this.end - 1) == '/';
+        }
+
         /// Parses the start or end tag beginning at `start` (`<`); `null` if there is none.
         static Tag parse(String template, int start) {
             int nameStart = start + 1;
