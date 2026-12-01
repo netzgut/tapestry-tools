@@ -46,6 +46,7 @@ public final class TemplateValidator {
         MISSING_PARAMETER(TapestryPreferences.VALIDATE_REQUIRED_PARAMETERS),
         MISSING_MESSAGE(TapestryPreferences.VALIDATE_MESSAGES),
         UNKNOWN_COMPONENT_ID(TapestryPreferences.VALIDATE_COMPONENT_IDS),
+        DUPLICATE_ID(TapestryPreferences.VALIDATE_DUPLICATE_IDS),
         ROOT_NOT_CONTAINER(TapestryPreferences.VALIDATE_ROOT_CONTAINER);
 
         /// The preference holding this check's severity.
@@ -142,6 +143,10 @@ public final class TemplateValidator {
 
         if (this.checks.contains(Check.ROOT_NOT_CONTAINER)) {
             validateRoot(content, problems);
+        }
+
+        if (this.checks.contains(Check.DUPLICATE_ID)) {
+            validateDuplicateIds(content, namespaces, problems);
         }
 
         problems.sort(Comparator.comparing(Problem::offset));
@@ -390,6 +395,101 @@ public final class TemplateValidator {
                                                           + "'",
                                  reference.offset(),
                                  reference.length()));
+    }
+
+    /// Component ids and block ids used more than once, ignoring case: Tapestry fails to load the
+    /// page. Ids inside `<t:remove>` don't count, as Tapestry drops its content while parsing.
+    private static void validateDuplicateIds(String content,
+                                             TemplateReference.Namespaces namespaces,
+                                             List<Problem> problems) {
+        Map<String, TemplateReference> components = new HashMap<>();
+        Map<String, TemplateReference> blocks = new HashMap<>();
+        int removeDepth = 0;
+        for (int start = TemplateReference.nextTag(content, 0);
+             start >= 0;
+             start = TemplateReference.nextTag(content, start + 1)) {
+            TemplateReference.Tag tag = TemplateReference.Tag.parse(content, start);
+            if (tag == null) {
+                continue;
+            }
+
+            String prefix = TemplateReference.prefix(tag.name());
+            String localName = TemplateReference.localName(tag.name());
+            boolean tapestryElement = namespaces.isTapestry(prefix);
+            if (tapestryElement && localName.equalsIgnoreCase("remove")) {
+                if (content.startsWith("</", start)) {
+                    removeDepth = Math.max(0, removeDepth - 1);
+                }
+                else if (!isSelfClosing(content, tag)) {
+                    removeDepth++;
+                }
+
+                continue;
+            }
+
+            if (removeDepth > 0 || content.startsWith("</", start)) {
+                continue;
+            }
+
+            if (tapestryElement && localName.equalsIgnoreCase("block")) {
+                TemplateReference id = blockId(tag, namespaces);
+                reportDuplicate(content, id, blocks, "Block", problems);
+                continue;
+            }
+
+            for (TemplateReference reference : TemplateReference.references(tag, namespaces, false)) {
+                if (reference.kind() == TemplateReference.Kind.COMPONENT_ID) {
+                    reportDuplicate(content, reference, components, "Component", problems);
+                }
+            }
+        }
+    }
+
+    /// The `id` or `t:id` of a `<t:block>`, or `null`.
+    private static TemplateReference blockId(TemplateReference.Tag tag, TemplateReference.Namespaces namespaces) {
+        for (TemplateReference.Attribute attribute : tag.attributes()) {
+            String prefix = TemplateReference.prefix(attribute.name());
+            String name = TemplateReference.localName(attribute.name());
+            if (name.equalsIgnoreCase("id") && (prefix == null || namespaces.isTapestry(prefix))) {
+                return attribute.reference(TemplateReference.Kind.COMPONENT_ID);
+            }
+        }
+
+        return null;
+    }
+
+    /// Reports `id` if `seen` has it already, ignoring case; otherwise remembers it.
+    private static void reportDuplicate(String content,
+                                        TemplateReference id,
+                                        Map<String, TemplateReference> seen,
+                                        String kind,
+                                        List<Problem> problems) {
+        if (id == null || id.value().isEmpty()) {
+            return;
+        }
+
+        String lowerId = id.value().toLowerCase(Locale.ROOT);
+        TemplateReference first = seen.putIfAbsent(lowerId, id);
+        if (first == null) {
+            return;
+        }
+
+        String beforeFirst = content.substring(0, first.offset());
+        long firstLine = Strings.count(beforeFirst, '\n') + 1;
+        problems.add(new Problem(Check.DUPLICATE_ID,
+                                 kind
+                                                     + " id '"
+                                                     + id.value()
+                                                     + "' is already used on line "
+                                                     + firstLine
+                                                     + "; Tapestry fails to load the page",
+                                 id.offset(),
+                                 id.length()));
+    }
+
+    private static boolean isSelfClosing(String content, TemplateReference.Tag tag) {
+        int end = tag.end();
+        return end < content.length() && content.charAt(end) == '>' && content.charAt(end - 1) == '/';
     }
 
     /// A root element other than `<t:container>`, if [RootContainer#wrap(String)] can fix it: an

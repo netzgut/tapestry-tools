@@ -46,6 +46,7 @@ public final class TapestryPreferences {
     public static final String VALIDATE_REQUIRED_PARAMETERS = "validation.requiredParameters";
     public static final String VALIDATE_MESSAGES            = "validation.missingMessages";
     public static final String VALIDATE_COMPONENT_IDS       = "validation.unusedComponentIds";
+    public static final String VALIDATE_DUPLICATE_IDS       = "validation.duplicateIds";
     public static final String VALIDATE_ROOT_CONTAINER      = "validation.rootContainer";
 
     /// Common prefix of the validation keys, to notice changes.
@@ -106,6 +107,8 @@ public final class TapestryPreferences {
             defaults.put(VALIDATE_MESSAGES, WARNING);
             // A component id needs neither a field nor a handler
             defaults.put(VALIDATE_COMPONENT_IDS, IGNORE);
+            // Tapestry fails to load the page
+            defaults.put(VALIDATE_DUPLICATE_IDS, ERROR);
             // Any root element works; wrapping it in a container is a house style
             defaults.put(VALIDATE_ROOT_CONTAINER, IGNORE);
         }

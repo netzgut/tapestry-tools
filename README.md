@@ -80,6 +80,7 @@ Templates get problem markers for:
 *   Unknown component types, mixins and pages
 *   Parameters the component doesn't declare (unless `@SupportInformalParameters`), with a quick fix that removes the attribute
 *   Required parameters without a binding or a default, as errors, as Tapestry fails to load the page
+*   Component and block ids used twice in a template, as errors, as Tapestry fails to load the page
 *   `message:` keys that are in no related catalog, with a quick fix that adds them to the catalog of the page or component
 *   Optionally, component ids without a field or event handler
 *   Optionally, a root element other than `<t:container>`, with a quick fix that wraps it in one

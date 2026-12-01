@@ -211,6 +211,48 @@ class TemplateValidatorTest {
     }
 
     @Test
+    void reportsComponentAndBlockIdsUsedTwice() throws CoreException {
+        // ARRANGE
+        String body = """
+            <t:table t:id="grid"/>
+            <div t:id="Grid"/>
+            <t:block id="grid"/>
+            <t:block t:id="GRID"/>
+            <t:remove><t:table t:id="grid"/></t:remove>
+            <t:remove/>
+            <t:table t:id="other" id="grid"/>
+            <t:table t:id="third" id="third"/>
+            <!-- <t:table t:id="grid"/> -->
+            <p id="grid"/>
+            """;
+        Set<TemplateValidator.Check> checks = EnumSet.of(TemplateValidator.Check.DUPLICATE_ID);
+
+        // ACT
+        List<String> reported = problems(body, checks);
+
+        // ASSERT
+        assertEquals(List.of("DUPLICATE_ID Grid", "DUPLICATE_ID GRID"), reported);
+    }
+
+    @Test
+    void namesTheLineOfTheFirstId() throws CoreException {
+        // ARRANGE
+        String content = HEADER + "<t:table t:id=\"grid\"/>\n<div t:id=\"grid\"/>";
+        Set<TemplateValidator.Check> checks = EnumSet.of(TemplateValidator.Check.DUPLICATE_ID);
+        TemplateValidator validator = new TemplateValidator(app.javaProject, checks, new NullProgressMonitor());
+
+        // ACT
+        List<TemplateValidator.Problem> problems = validator.validate(template, content);
+
+        // ASSERT
+        List<String> messages = problems.stream()
+                                        .map(TemplateValidator.Problem::message)
+                                        .toList();
+        assertEquals(List.of("Component id 'grid' is already used on line 2; Tapestry fails to load the page"),
+                     messages);
+    }
+
+    @Test
     void reportsMissingMessages() throws CoreException {
         // ACT
         List<String> reported = problems("""
@@ -267,6 +309,7 @@ class TemplateValidatorTest {
     private static List<String> problems(String body) throws CoreException {
         EnumSet<TemplateValidator.Check> testedAlone = EnumSet.of(TemplateValidator.Check.UNKNOWN_COMPONENT_ID,
                                                               TemplateValidator.Check.MISSING_PARAMETER,
+                                                              TemplateValidator.Check.DUPLICATE_ID,
                                                               TemplateValidator.Check.ROOT_NOT_CONTAINER);
         EnumSet<TemplateValidator.Check> checks = EnumSet.complementOf(testedAlone);
         return problems(body, checks);

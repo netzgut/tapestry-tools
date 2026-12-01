@@ -101,6 +101,7 @@ public class TapestryPreferencePage extends FieldEditorPreferencePage implements
         severity(TapestryPreferences.VALIDATE_REQUIRED_PARAMETERS, "Required parameters without &binding:", templates);
         severity(TapestryPreferences.VALIDATE_MESSAGES, "Message &keys in no catalog:", templates);
         severity(TapestryPreferences.VALIDATE_COMPONENT_IDS, "Component i&ds without field or handler:", templates);
+        severity(TapestryPreferences.VALIDATE_DUPLICATE_IDS, "D&uplicate component and block ids:", templates);
         severity(TapestryPreferences.VALIDATE_ROOT_CONTAINER, "Root element other than t:co&ntainer:", templates);
         hint(templates,
              "Templates are checked when saved, and all of a project's templates when its classes or message "
