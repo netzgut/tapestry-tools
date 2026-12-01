@@ -2,7 +2,10 @@ package net.netzgut.eclipse.tapestry.internal.core;
 
 import java.util.ArrayDeque;
 import java.util.Deque;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -59,6 +62,37 @@ public record ParameterReference(String component,
         return reference;
     }
 
+    /// Lower-cased names of the `<p:name>` blocks in `template`, by the name offset of the tag of
+    /// the component they belong to.
+    static Map<Integer, Set<String>> blocks(String template, TemplateReference.Namespaces namespaces) {
+        Map<Integer, Set<String>> blocks = new HashMap<>();
+        for (int start = TemplateReference.nextTag(template, 0); start >= 0; start =
+            TemplateReference.nextTag(template, start + 1)) {
+            if (template.startsWith("</", start)) {
+                continue;
+            }
+
+            TemplateReference.Tag tag = TemplateReference.Tag.parse(template, start);
+            if (tag == null) {
+                continue;
+            }
+
+            String prefix = TemplateReference.prefix(tag.name());
+            if (!namespaces.isParameter(prefix)) {
+                continue;
+            }
+
+            TemplateReference.Tag component = enclosingComponent(template, start, namespaces);
+            if (component != null) {
+                String name = TemplateReference.localName(tag.name());
+                String lowerName = name.toLowerCase(Locale.ROOT);
+                blocks.computeIfAbsent(component.nameOffset(), _ -> new HashSet<>()).add(lowerName);
+            }
+        }
+
+        return blocks;
+    }
+
     /// `<p:name`: a parameter of the innermost enclosing component.
     private static ParameterReference block(String template,
                                             int start,
@@ -78,12 +112,7 @@ public record ParameterReference(String component,
         String componentName = componentOf(component, namespaces);
         int nameOffset = tag.nameOffset() + tag.name().length() - name.length();
         Set<String> present = attributeNames(component);
-        return new ParameterReference(componentName,
-                                      name,
-                                      nameOffset,
-                                      name.length(),
-                                      present,
-                                      true);
+        return new ParameterReference(componentName, name, nameOffset, name.length(), present, true);
     }
 
     /// An attribute name (`source`, `t:source`) of a component's tag; not in a value.
@@ -133,12 +162,7 @@ public record ParameterReference(String component,
         }
 
         Set<String> present = attributeNames(tag);
-        return new ParameterReference(component,
-                                      name,
-                                      tokenEnd - name.length(),
-                                      name.length(),
-                                      present,
-                                      false);
+        return new ParameterReference(component, name, tokenEnd - name.length(), name.length(), present, false);
     }
 
     private static Set<String> attributeNames(TemplateReference.Tag tag) {
@@ -168,9 +192,8 @@ public record ParameterReference(String component,
         }
 
         Deque<Open> open = new ArrayDeque<>();
-        for (int start = TemplateReference.nextTag(template, 0);
-             start >= 0 && start < before;
-             start = TemplateReference.nextTag(template, start + 1)) {
+        for (int start = TemplateReference.nextTag(template, 0); start >= 0 && start < before; start =
+            TemplateReference.nextTag(template, start + 1)) {
             TemplateReference.Tag tag = TemplateReference.Tag.parse(template, start);
             if (tag != null) {
                 if (template.startsWith("</", start)) {

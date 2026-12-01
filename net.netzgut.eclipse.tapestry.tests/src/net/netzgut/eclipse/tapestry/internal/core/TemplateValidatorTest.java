@@ -50,6 +50,31 @@ class TemplateValidatorTest {
                 @Parameter(required = true, defaultPrefix = "literal") private String page;
             }
             """);
+        app.file("src/main/java/com/example/app/components/Field.java", """
+            package com.example.app.components;
+            import org.apache.tapestry5.annotations.Parameter;
+            public class Field {
+                @Parameter(required = true, autoconnect = true) private Object value;
+                @Parameter(required = true, value = "literal:Name") private String label;
+                @Parameter(required = true) private Object translate;
+                Object defaultTRANSLATE() { return null; }
+            }
+            """);
+        app.file("src/main/java/com/example/app/base/AbstractLink.java", """
+            package com.example.app.base;
+            import org.apache.tapestry5.annotations.Parameter;
+            public abstract class AbstractLink {
+                @Parameter(required = true) private String page;
+            }
+            """);
+        app.file("src/main/java/com/example/app/components/Link.java", """
+            package com.example.app.components;
+            import org.apache.tapestry5.annotations.Parameter;
+            public class Link extends com.example.app.base.AbstractLink {
+                @Parameter(required = true, name = "for") private String target;
+                String defaultPage() { return "index"; }
+            }
+            """);
         app.file("src/main/java/com/example/app/mixins/Highlight.java", """
             package com.example.app.mixins;
             import org.apache.tapestry5.annotations.Parameter;
@@ -62,6 +87,7 @@ class TemplateValidatorTest {
             import org.apache.tapestry5.annotations.Component;
             public class Index {
                 @Component private Object grid;
+                @Component(parameters = { "class=striped", "source=rows" }) private Object bound;
                 void onActionFromLink() {}
             }
             """);
@@ -137,6 +163,45 @@ class TemplateValidatorTest {
     }
 
     @Test
+    void reportsRequiredParametersWithoutBinding() throws CoreException {
+        // ARRANGE
+        String body = """
+            <t:table/>
+            <t:table source="x"/>
+            <div t:type="table" t:source="x"/>
+            <t:table><p:SOURCE>x</p:SOURCE></t:table>
+            <t:table p:source="x"/>
+            <t:table t:id="bound"/>
+            <t:field/>
+            <t:link/>
+            """;
+        Set<TemplateValidator.Check> checks = EnumSet.of(TemplateValidator.Check.MISSING_PARAMETER);
+
+        // ACT
+        List<String> reported = problems(body, checks);
+
+        // ASSERT
+        assertEquals(List.of("MISSING_PARAMETER t:table", "MISSING_PARAMETER t:link"), reported);
+    }
+
+    @Test
+    void namesAllMissingRequiredParameters() throws CoreException {
+        // ARRANGE
+        String content = HEADER + "<t:link/>";
+        Set<TemplateValidator.Check> checks = EnumSet.of(TemplateValidator.Check.MISSING_PARAMETER);
+        TemplateValidator validator = new TemplateValidator(app.javaProject, checks, new NullProgressMonitor());
+
+        // ACT
+        List<TemplateValidator.Problem> problems = validator.validate(template, content);
+
+        // ASSERT
+        List<String> messages = problems.stream()
+                                        .map(TemplateValidator.Problem::message)
+                                        .toList();
+        assertEquals(List.of("Component 'link' requires parameters 'for', 'page'"), messages);
+    }
+
+    @Test
     void reportsMissingMessages() throws CoreException {
         // ACT
         List<String> reported = problems("""
@@ -191,9 +256,10 @@ class TemplateValidatorTest {
     }
 
     private static List<String> problems(String body) throws CoreException {
-        EnumSet<TemplateValidator.Check> optional = EnumSet.of(TemplateValidator.Check.UNKNOWN_COMPONENT_ID,
-                                                           TemplateValidator.Check.ROOT_NOT_CONTAINER);
-        EnumSet<TemplateValidator.Check> checks = EnumSet.complementOf(optional);
+        EnumSet<TemplateValidator.Check> testedAlone = EnumSet.of(TemplateValidator.Check.UNKNOWN_COMPONENT_ID,
+                                                              TemplateValidator.Check.MISSING_PARAMETER,
+                                                              TemplateValidator.Check.ROOT_NOT_CONTAINER);
+        EnumSet<TemplateValidator.Check> checks = EnumSet.complementOf(testedAlone);
         return problems(body, checks);
     }
 

@@ -13,6 +13,7 @@ import org.eclipse.core.runtime.IProgressMonitor;
 import org.eclipse.jdt.core.IAnnotation;
 import org.eclipse.jdt.core.IField;
 import org.eclipse.jdt.core.IMemberValuePair;
+import org.eclipse.jdt.core.IMethod;
 import org.eclipse.jdt.core.IType;
 import org.eclipse.jdt.core.ITypeHierarchy;
 import org.eclipse.jdt.core.Signature;
@@ -25,7 +26,13 @@ public final class ComponentParameters {
     /// @param name as used in templates: `@Parameter(name)` or the field name without
     ///            leading/trailing `_` and `$`, like Tapestry's `ParameterWorker`
     /// @param defaultPrefix binding prefix for values without one; `prop` unless declared otherwise
-    public record Parameter(String name, IField field, boolean required, String defaultPrefix) {
+    /// @param defaulted whether Tapestry binds it when the template doesn't: through the
+    ///            annotation's `value` or `autoconnect`, or a `default<Name>()` method
+    public record Parameter(String name, //
+                            IField field,
+                            boolean required,
+                            String defaultPrefix,
+                            boolean defaulted) {
     }
 
     private static final Pattern MEMBER_NAME    = Pattern.compile("^[_$]*(.+?)[_$]*$");
@@ -74,6 +81,7 @@ public final class ComponentParameters {
         String name = null;
         boolean required = false;
         String defaultPrefix = DEFAULT_PREFIX;
+        boolean defaulted = false;
         for (IMemberValuePair pair : annotation.getMemberValuePairs()) {
             switch (pair.getMemberName()) {
                 case "name" -> {
@@ -85,6 +93,16 @@ public final class ComponentParameters {
 
                 case "required" -> {
                     required = Boolean.TRUE.equals(pair.getValue());
+                }
+
+                case "value" -> {
+                    if (pair.getValue() instanceof String value) {
+                        defaulted |= !value.isBlank();
+                    }
+                }
+
+                case "autoconnect" -> {
+                    defaulted |= Boolean.TRUE.equals(pair.getValue());
                 }
 
                 case "defaultPrefix" -> {
@@ -106,10 +124,22 @@ public final class ComponentParameters {
             name = stripMemberName(field.getElementName());
         }
 
-        return new Parameter(name,
-                             field,
-                             required,
-                             defaultPrefix);
+        IType declaringType = field.getDeclaringType();
+        defaulted |= hasDefaultMethod(declaringType, name);
+        return new Parameter(name, field, required, defaultPrefix, defaulted);
+    }
+
+    /// Like Tapestry's `ParameterWorker`: a method `default<name>()` without arguments, in any
+    /// case, declared by the class declaring the parameter.
+    private static boolean hasDefaultMethod(IType type, String name) throws CoreException {
+        String methodName = "default" + name;
+        for (IMethod method : type.getMethods()) {
+            if (method.getNumberOfParameters() == 0 && method.getElementName().equalsIgnoreCase(methodName)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     static String stripMemberName(String memberName) {

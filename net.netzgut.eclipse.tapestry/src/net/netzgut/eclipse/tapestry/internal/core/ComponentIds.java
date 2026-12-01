@@ -1,7 +1,10 @@
 package net.netzgut.eclipse.tapestry.internal.core;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -9,6 +12,7 @@ import org.eclipse.core.runtime.CoreException;
 import org.eclipse.jdt.core.IAnnotation;
 import org.eclipse.jdt.core.IField;
 import org.eclipse.jdt.core.IMember;
+import org.eclipse.jdt.core.IMemberValuePair;
 import org.eclipse.jdt.core.IMethod;
 import org.eclipse.jdt.core.IType;
 
@@ -86,6 +90,44 @@ public final class ComponentIds {
         }
 
         return result;
+    }
+
+    /// Lower-cased names of the parameters that `@Component(parameters = "name=binding")` on the
+    /// field of component `id` binds.
+    public static Set<String> boundParameters(IType type, String id) throws CoreException {
+        Set<String> names = new HashSet<>();
+        for (IField field : type.getFields()) {
+            String fieldId = ofField(field);
+            IAnnotation component = JavaSources.annotation(field.getAnnotations(), "Component");
+            if (component == null || !id.equalsIgnoreCase(fieldId)) {
+                continue;
+            }
+
+            for (IMemberValuePair pair : component.getMemberValuePairs()) {
+                if (pair.getMemberName().equals("parameters")) {
+                    addParameterNames(pair.getValue(), names);
+                }
+            }
+        }
+
+        return names;
+    }
+
+    /// `"name=binding"` or an array of them, as JDT reports a `String[]` member.
+    private static void addParameterNames(Object value, Set<String> names) {
+        if (value instanceof Object[] values) {
+            for (Object element : values) {
+                addParameterNames(element, names);
+            }
+        }
+        else if (value instanceof String binding) {
+            int equals = binding.indexOf('=');
+            if (equals > 0) {
+                String name = binding.substring(0, equals);
+                String lowerName = name.strip().toLowerCase(Locale.ROOT);
+                names.add(lowerName);
+            }
+        }
     }
 
     private ComponentIds() {

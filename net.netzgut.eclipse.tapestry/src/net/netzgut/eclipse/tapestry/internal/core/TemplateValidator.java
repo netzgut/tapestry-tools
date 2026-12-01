@@ -30,7 +30,7 @@ import org.eclipse.jdt.core.ITypeHierarchy;
 import org.eclipse.jdt.core.JavaCore;
 
 /// Finds references in a template that Tapestry can't resolve: unknown component types, mixins and
-/// pages, parameters Tapestry would ignore or reject, message keys in none of the catalogs, and
+/// pages, parameters Tapestry would ignore or reject, required parameters without a binding, message keys in none of the catalogs, and
 /// (optionally) component ids without a field or event handler and root elements other than
 /// `<t:container>`.
 ///
@@ -43,6 +43,7 @@ public final class TemplateValidator {
         UNKNOWN_COMPONENT(TapestryPreferences.VALIDATE_COMPONENTS),
         UNKNOWN_PAGE(TapestryPreferences.VALIDATE_PAGES),
         UNKNOWN_PARAMETER(TapestryPreferences.VALIDATE_PARAMETERS),
+        MISSING_PARAMETER(TapestryPreferences.VALIDATE_REQUIRED_PARAMETERS),
         MISSING_MESSAGE(TapestryPreferences.VALIDATE_MESSAGES),
         UNKNOWN_COMPONENT_ID(TapestryPreferences.VALIDATE_COMPONENT_IDS),
         ROOT_NOT_CONTAINER(TapestryPreferences.VALIDATE_ROOT_CONTAINER);
@@ -82,7 +83,10 @@ public final class TemplateValidator {
                                                                    "mixins");
 
     /// What Tapestry needs to know about a component or mixin to bind a template attribute.
+    ///
+    /// @param required names of the required parameters Tapestry has no default for
     private record Model(Set<String> parameters, //
+                         List<String> required,
                          boolean informal,
                          boolean implicitMixins) {
     }
@@ -106,6 +110,11 @@ public final class TemplateValidator {
         List<Problem> problems = new ArrayList<>();
         TemplateReference.Namespaces namespaces = TemplateReference.Namespaces.of(content);
         List<IType> classes = null;
+        Map<Integer, Set<String>> blocks = Map.of();
+        if (this.checks.contains(Check.MISSING_PARAMETER)) {
+            blocks = ParameterReference.blocks(content, namespaces);
+        }
+
         for (int start = TemplateReference.nextTag(content, 0); start >= 0 && !this.monitor.isCanceled(); start =
             TemplateReference.nextTag(content, start + 1)) {
             TemplateReference.Tag tag;
@@ -117,10 +126,12 @@ public final class TemplateValidator {
             }
 
             if (tag != null) {
-                if (this.checks.contains(Check.UNKNOWN_COMPONENT_ID) && classes == null) {
+                boolean needsClasses = this.checks.contains(Check.UNKNOWN_COMPONENT_ID)
+                                       || this.checks.contains(Check.MISSING_PARAMETER);
+                if (needsClasses && classes == null) {
                     classes = TemplateLocator.findClasses(template, this.monitor);
                 }
-                validateTag(content, start, tag, namespaces, classes, problems);
+                validateTag(content, start, tag, namespaces, classes, blocks, problems);
             }
         }
 
@@ -141,9 +152,11 @@ public final class TemplateValidator {
                              TemplateReference.Tag tag,
                              TemplateReference.Namespaces namespaces,
                              List<IType> classes,
+                             Map<Integer, Set<String>> blocks,
                              List<Problem> problems) throws CoreException {
         IType component = null;
         String componentName = null;
+        String componentId = null;
         boolean componentResolved = true;
         List<IType> mixins = new ArrayList<>();
         boolean mixinsResolved = true;
@@ -204,6 +217,7 @@ public final class TemplateValidator {
                 }
 
                 case COMPONENT_ID -> {
+                    componentId = reference.value();
                     if (this.checks.contains(Check.UNKNOWN_COMPONENT_ID)
                         && classes != null
                         && !classes.isEmpty()
@@ -219,6 +233,10 @@ public final class TemplateValidator {
                     // NOOP
                 }
             }
+        }
+
+        if (this.checks.contains(Check.MISSING_PARAMETER) && component != null && componentResolved) {
+            validateRequired(tag, componentName, component, componentId, classes, blocks, problems);
         }
 
         if (!this.checks.contains(Check.UNKNOWN_PARAMETER)) {
@@ -281,6 +299,65 @@ public final class TemplateValidator {
                                      name.length(),
                                      Fix.REMOVE_ATTRIBUTE));
         }
+    }
+
+    /// Required parameters without a default that the tag binds neither as an attribute, nor as a
+    /// `<p:name>` block, nor through `@Component(parameters = …)` on the field of its id: Tapestry
+    /// fails to load the page.
+    private void validateRequired(TemplateReference.Tag tag,
+                                  String componentName,
+                                  IType component,
+                                  String componentId,
+                                  List<IType> classes,
+                                  Map<Integer, Set<String>> blocks,
+                                  List<Problem> problems) throws CoreException {
+        Model model = model(component);
+        if (model.required().isEmpty()) {
+            return;
+        }
+
+        Set<String> tagBlocks = blocks.getOrDefault(tag.nameOffset(), Set.of());
+        Set<String> bound = new HashSet<>(tagBlocks);
+        // Tapestry binds an attribute by its local name in any namespace (p:test), only xmlns declares
+        for (TemplateReference.Attribute attribute : tag.attributes()) {
+            String prefix = TemplateReference.prefix(attribute.name());
+            boolean declaration = "xmlns".equals(prefix) || "xmlns".equals(attribute.name());
+            if (!declaration) {
+                String name = TemplateReference.localName(attribute.name());
+                String lowerName = name.toLowerCase(Locale.ROOT);
+                bound.add(lowerName);
+            }
+        }
+
+        if (componentId != null && classes != null) {
+            for (IType type : classes) {
+                Set<String> fromField = ComponentIds.boundParameters(type, componentId);
+                bound.addAll(fromField);
+            }
+        }
+
+        List<String> missing = new ArrayList<>();
+        for (String name : model.required()) {
+            String lowerName = name.toLowerCase(Locale.ROOT);
+            if (!bound.contains(lowerName)) {
+                missing.add("'" + name + "'");
+            }
+        }
+
+        if (missing.isEmpty()) {
+            return;
+        }
+
+        String noun = "parameter ";
+        if (missing.size() > 1) {
+            noun = "parameters ";
+        }
+
+        String names = String.join(", ", missing);
+        problems.add(new Problem(Check.MISSING_PARAMETER,
+                                 "Component '" + componentName + "' requires " + noun + names,
+                                 tag.nameOffset(),
+                                 tag.name().length()));
     }
 
     /// `<p:name>` blocks that are no parameter of the enclosing component: Tapestry fails to load
@@ -429,9 +506,13 @@ public final class TemplateValidator {
         Model model = this.models.get(type);
         if (model == null) {
             Set<String> parameters = new HashSet<>();
+            List<String> required = new ArrayList<>();
             for (ComponentParameters.Parameter parameter : ComponentParameters.of(type, this.monitor)) {
                 String lowerName = parameter.name().toLowerCase(Locale.ROOT);
                 parameters.add(lowerName);
+                if (parameter.required() && !parameter.defaulted()) {
+                    required.add(parameter.name());
+                }
             }
 
             boolean informal = false;
@@ -444,7 +525,7 @@ public final class TemplateValidator {
                 }
             }
 
-            model = new Model(parameters, informal, implicitMixins);
+            model = new Model(parameters, required, informal, implicitMixins);
             this.models.put(type, model);
         }
 

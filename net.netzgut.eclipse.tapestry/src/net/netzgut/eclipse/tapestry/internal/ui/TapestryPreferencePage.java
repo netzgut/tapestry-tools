@@ -98,6 +98,7 @@ public class TapestryPreferencePage extends FieldEditorPreferencePage implements
         severity(TapestryPreferences.VALIDATE_COMPONENTS, "Unknown &component types and mixins:", templates);
         severity(TapestryPreferences.VALIDATE_PAGES, "Unknown &pages:", templates);
         severity(TapestryPreferences.VALIDATE_PARAMETERS, "Parameters the component doe&sn't take:", templates);
+        severity(TapestryPreferences.VALIDATE_REQUIRED_PARAMETERS, "Required parameters without &binding:", templates);
         severity(TapestryPreferences.VALIDATE_MESSAGES, "Message &keys in no catalog:", templates);
         severity(TapestryPreferences.VALIDATE_COMPONENT_IDS, "Component i&ds without field or handler:", templates);
         severity(TapestryPreferences.VALIDATE_ROOT_CONTAINER, "Root element other than t:co&ntainer:", templates);
