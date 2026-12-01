@@ -151,6 +151,21 @@ class NewResourceTest {
     }
 
     @Test
+    void createsCatalogsInTheEncodingTapestryReads() throws CoreException {
+        // ARRANGE
+        shop.javaClass("com.example.pages.Imprint");
+        IType imprint = shop.type("com.example.pages.Imprint");
+
+        // ACT
+        IFile catalog = NewResource.create(imprint, MESSAGES, null);
+        IFile template = NewResource.create(imprint, TEMPLATE, null);
+
+        // ASSERT
+        assertEquals("UTF-8", catalog.getCharset(false));
+        assertEquals(null, template.getCharset(false));
+    }
+
+    @Test
     void createsTemplateNextToClassWithoutResourcesFolder() throws CoreException {
         // ARRANGE
         IType index = plain.type("com.example.pages.Index");

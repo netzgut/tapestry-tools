@@ -59,7 +59,8 @@ public final class TemplateValidator {
     /// The quick fix a problem offers.
     public enum Fix {
         REMOVE_ATTRIBUTE,
-        WRAP_IN_CONTAINER
+        WRAP_IN_CONTAINER,
+        ADD_MESSAGE
     }
 
     /// @param fix the quick fix, or `null` for none
@@ -419,6 +420,11 @@ public final class TemplateValidator {
             return; // whose catalogs?
         }
 
+        Fix fix = null;
+        if (NewResource.isApplicable(classes.get(0), NewResource.Kind.MESSAGES)) {
+            fix = Fix.ADD_MESSAGE; // not to a library's catalog
+        }
+
         Set<String> sharedKeys = globalKeys();
         Set<String> known = new HashSet<>(sharedKeys);
         for (IType type : classes) {
@@ -431,14 +437,15 @@ public final class TemplateValidator {
         for (TemplateReference key : keys) {
             String lowerKey = key.value().toLowerCase(Locale.ROOT);
             if (!known.contains(lowerKey)) {
-                report(problems,
-                       Check.MISSING_MESSAGE,
-                       key,
-                       "Message '"
-                            + key.value()
-                            + "' not found in the catalogs of "
-                            + classes.get(0).getElementName()
-                            + " or the application catalog");
+                problems.add(new Problem(Check.MISSING_MESSAGE,
+                                         "Message '"
+                                                                + key.value()
+                                                                + "' not found in the catalogs of "
+                                                                + classes.get(0).getElementName()
+                                                                + " or the application catalog",
+                                         key.offset(),
+                                         key.length(),
+                                         fix));
             }
         }
     }

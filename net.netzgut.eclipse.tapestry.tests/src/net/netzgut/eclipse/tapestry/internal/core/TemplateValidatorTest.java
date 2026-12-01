@@ -139,13 +139,15 @@ class TemplateValidatorTest {
     }
 
     @Test
-    void offersFixesForIgnoredAttributesAndRootsOnly() throws CoreException {
+    void offersFixesForIgnoredAttributesRootsAndMissingMessagesOnly() throws CoreException {
         // ARRANGE
         String content = HEADER + """
             <t:table sorce="x"><p:head/></t:table>
+            ${message:missing}
             </html>
             """;
         Set<TemplateValidator.Check> checks = EnumSet.of(TemplateValidator.Check.UNKNOWN_PARAMETER,
+                                                         TemplateValidator.Check.MISSING_MESSAGE,
                                                          TemplateValidator.Check.ROOT_NOT_CONTAINER);
         TemplateValidator validator = new TemplateValidator(app.javaProject, checks, new NullProgressMonitor());
 
@@ -158,7 +160,8 @@ class TemplateValidatorTest {
                                                     .toList();
         List<TemplateValidator.Fix> expected = Arrays.asList(TemplateValidator.Fix.WRAP_IN_CONTAINER,
                                                              TemplateValidator.Fix.REMOVE_ATTRIBUTE,
-                                                             null);
+                                                             null,
+                                                             TemplateValidator.Fix.ADD_MESSAGE);
         assertEquals(expected, fixes);
     }
 

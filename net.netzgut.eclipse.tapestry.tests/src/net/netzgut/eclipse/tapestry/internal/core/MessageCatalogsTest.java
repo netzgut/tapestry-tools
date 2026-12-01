@@ -14,6 +14,8 @@ import org.eclipse.jdt.core.JavaCore;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 class MessageCatalogsTest {
 
@@ -51,6 +53,7 @@ class MessageCatalogsTest {
         shop.file("src/main/resources/com/example/pages/Index.properties",
                   "# comment with title=x\ntitle=Welcome\n  greeting = Hello %s\n");
         shop.file("src/main/resources/com/example/pages/Index_de.properties", "title=Willkommen\n");
+        shop.file("src/main/java/com/example/pages/About.java", "package com.example.pages; public class About {}");
     }
 
     @AfterAll
@@ -118,6 +121,64 @@ class MessageCatalogsTest {
         assertEquals("  ".length(), greeting.offset() - greetingLineStart);
         assertNull(footer);
         assertEquals(List.of("BasePage.properties"), footerFiles);
+    }
+
+    @Test
+    void addsNewKeysToTheCatalogWithoutLocale() throws CoreException {
+        // ARRANGE
+        IType index = shop.type("com.example.pages.Index");
+        IType about = shop.type("com.example.pages.About");
+
+        // ACT
+        IFile indexCatalog = MessageCatalogs.baseCatalog(index);
+        IFile aboutCatalog = MessageCatalogs.baseCatalog(about);
+
+        // ASSERT
+        assertEquals("/messages/src/main/resources/com/example/pages/Index.properties",
+                     indexCatalog.getFullPath().toString());
+        assertEquals("/messages/src/main/resources/com/example/pages/About.properties",
+                     aboutCatalog.getFullPath().toString());
+        assertEquals(false, aboutCatalog.exists());
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+        # catalog          | keys        | expected                     | valueOffset
+        ''                 | a           | a=\\n                         | 2
+        x=1                | a           | x=1\\na=\\n                   | 6
+        x=1\\n              | a;b         | x=1\\na=\\nb=\\n               | 6
+        x=1\\r\\n            | a           | x=1\\r\\na=\\r\\n               | 7
+        ''                 | a;A         | a=\\n                         | 2
+        ''                 | my key:x    | my\\ key\\:x=\\n                | 11
+        Title=1\\n          | a;title     | Title=1\\na=\\n               | 10
+        """)
+    void appendsKeysTheCatalogLacks(String catalog, String keys, String expected, int valueOffset) {
+        // ARRANGE
+        String content = unescape(catalog);
+        List<String> keyList = List.of(keys.split(";"));
+
+        // ACT
+        MessageCatalogs.KeyAddition addition = MessageCatalogs.addKeys(content, keyList);
+
+        // ASSERT
+        String result = addition.edit().applyTo(content);
+        assertEquals(unescape(expected), result);
+        assertEquals(valueOffset, addition.valueOffset());
+    }
+
+    @Test
+    void addsNothingIfTheCatalogHasAllKeys() {
+        // ACT
+        MessageCatalogs.KeyAddition addition = MessageCatalogs.addKeys("Title=1\n# a=x\n", List.of("title", "TITLE"));
+        MessageCatalogs.KeyAddition commented = MessageCatalogs.addKeys("Title=1\n# a=x\n", List.of("a"));
+
+        // ASSERT
+        assertNull(addition);
+        assertEquals("Title=1\n# a=x\na=\n", commented.edit().applyTo("Title=1\n# a=x\n"));
+    }
+
+    private static String unescape(String value) {
+        return value.replace("\\r", "\r").replace("\\n", "\n");
     }
 
     private static MessageCalls.KeyArgument argumentAfter(ICompilationUnit unit, String textBeforeCursor) {

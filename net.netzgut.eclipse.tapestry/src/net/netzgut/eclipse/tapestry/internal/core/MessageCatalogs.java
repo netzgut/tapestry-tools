@@ -4,11 +4,13 @@ import java.io.IOException;
 import java.io.StringReader;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -162,6 +164,91 @@ public final class MessageCatalogs {
         }
 
         return superclass;
+    }
+
+    /// The catalog new keys of `type` go into: its existing `<Name>.properties` outside override
+    /// folders, otherwise where [NewResource] would create it. The file may not exist yet.
+    public static IFile baseCatalog(IType type) throws CoreException {
+        IType topLevel = RelatedFiles.topLevel(type);
+        String name = topLevel.getElementName() + "." + EXTENSION;
+        for (IFile catalog : catalogs(topLevel)) {
+            // Tapestry looks the catalog up by its exact name on the classpath
+            if (catalog.getName().equals(name) && !isOverride(catalog)) {
+                return catalog;
+            }
+        }
+
+        return NewResource.location(topLevel, NewResource.Kind.MESSAGES);
+    }
+
+    /// Appending keys to a catalog.
+    ///
+    /// @param valueOffset where the value of the first added key goes, after the edit
+    public record KeyAddition(TemplateEdit edit, //
+                              int valueOffset) {
+    }
+
+    /// Appends `key=` lines for the `keys` that `catalog` doesn't define yet, ignoring case like
+    /// Tapestry; `null` if it defines all of them.
+    public static KeyAddition addKeys(String catalog, List<String> keys) {
+        Properties properties = new Properties();
+        try {
+            properties.load(new StringReader(catalog));
+        }
+        catch (IOException | IllegalArgumentException _) {
+            // keep what was read
+        }
+
+        Set<String> defined = new HashSet<>();
+        for (String key : properties.stringPropertyNames()) {
+            String lowerKey = key.toLowerCase(Locale.ROOT);
+            defined.add(lowerKey);
+        }
+
+        String separator = Strings.lineSeparator(catalog);
+        StringBuilder text = new StringBuilder();
+        if (!catalog.isEmpty() && !catalog.endsWith("\n")) {
+            text.append(separator);
+        }
+
+        int valueOffset = -1;
+        for (String key : keys) {
+            String lowerKey = key.toLowerCase(Locale.ROOT);
+            if (!defined.add(lowerKey)) {
+                continue;
+            }
+
+            String escapedKey = escapeKey(key);
+            text.append(escapedKey).append('=');
+            if (valueOffset < 0) {
+                valueOffset = catalog.length() + text.length();
+            }
+
+            text.append(separator);
+        }
+
+        if (valueOffset < 0) {
+            return null;
+        }
+
+        TemplateEdit edit = new TemplateEdit(catalog.length(), 0, text.toString());
+        return new KeyAddition(edit, valueOffset);
+    }
+
+    /// Escapes what `Properties` would read as the end of a key or the start of a comment.
+    static String escapeKey(String key) {
+        StringBuilder escaped = new StringBuilder();
+        for (int i = 0; i < key.length(); i++) {
+            char c = key.charAt(i);
+            boolean commentStart = i == 0 && (c == '#' || c == '!');
+            if (c == '\\' || c == '=' || c == ':' || c == ' ' || commentStart) {
+                escaped.append('\\');
+            }
+
+            escaped.append(c);
+        }
+
+        return escaped.toString();
     }
 
     private MessageCatalogs() {

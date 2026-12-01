@@ -141,9 +141,11 @@ public final class NewResource {
                + lineDelimiter;
     }
 
-    /// Creates the file of `type`, including missing folders. Message catalogs start empty.
+    /// Creates the file of `type`, including missing folders. Message catalogs start empty and are
+    /// marked as UTF-8, the encoding Tapestry reads them in, whatever Eclipse assumes for
+    /// `.properties` files.
     public static IFile create(IType type, Kind kind, IProgressMonitor monitor) throws CoreException {
-        SubMonitor progress = SubMonitor.convert(monitor, 2);
+        SubMonitor progress = SubMonitor.convert(monitor, 3);
         IFile file = location(type, kind);
 
         IProgressMonitor foldersProgress = progress.split(1);
@@ -162,6 +164,11 @@ public final class NewResource {
         byte[] bytes = content.getBytes(StandardCharsets.UTF_8);
         IProgressMonitor createProgress = progress.split(1);
         file.create(new ByteArrayInputStream(bytes), IResource.NONE, createProgress);
+        if (kind == Kind.MESSAGES) {
+            String charset = StandardCharsets.UTF_8.name();
+            IProgressMonitor charsetProgress = progress.split(1);
+            file.setCharset(charset, charsetProgress);
+        }
 
         return file;
     }
