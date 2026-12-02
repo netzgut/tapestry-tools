@@ -57,6 +57,17 @@ public final class TemplateValidator {
         Check(String preference) {
             this.preference = preference;
         }
+
+        /// The check whose severity `key` holds, or `null`.
+        public static Check forPreference(String key) {
+            for (Check check : values()) {
+                if (check.preference.equals(key)) {
+                    return check;
+                }
+            }
+
+            return null;
+        }
     }
 
     /// The quick fix a problem offers.

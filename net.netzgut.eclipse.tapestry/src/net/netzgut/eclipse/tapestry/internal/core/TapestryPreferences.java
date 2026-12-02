@@ -50,9 +50,6 @@ public final class TapestryPreferences {
     public static final String VALIDATE_RENDERED_COMMENTS   = "validation.renderedComments";
     public static final String VALIDATE_ROOT_CONTAINER      = "validation.rootContainer";
 
-    /// Common prefix of the validation keys, to notice changes.
-    public static final String VALIDATION_PREFIX = "validation.";
-
     public static final String ERROR   = "error";
     public static final String WARNING = "warning";
     public static final String IGNORE  = "ignore";
@@ -64,6 +61,17 @@ public final class TapestryPreferences {
     /// [#ERROR], [#WARNING] or [#IGNORE].
     public static String severity(String key) {
         return Platform.getPreferencesService().getString(QUALIFIER, key, WARNING, null);
+    }
+
+    /// The severity `value` stands for, as stored for `key` in the instance scope: [#ERROR],
+    /// [#WARNING] or [#IGNORE], and the default for `null`, which means not set.
+    public static String severity(String key, Object value) {
+        if (value instanceof String severity) {
+            return severity;
+        }
+
+        IEclipsePreferences defaults = DefaultScope.INSTANCE.getNode(QUALIFIER);
+        return defaults.get(key, WARNING);
     }
 
     public static boolean annotateHandlers() {

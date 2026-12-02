@@ -1,6 +1,7 @@
 package net.netzgut.eclipse.tapestry.internal.core;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.HashMap;
@@ -26,8 +27,8 @@ import org.eclipse.core.runtime.CoreException;
 import org.eclipse.core.runtime.ILog;
 import org.eclipse.core.runtime.IProgressMonitor;
 import org.eclipse.core.runtime.IStatus;
+import org.eclipse.core.runtime.OperationCanceledException;
 import org.eclipse.core.runtime.Status;
-import org.eclipse.core.runtime.SubMonitor;
 import org.eclipse.core.runtime.jobs.ISchedulingRule;
 import org.eclipse.core.runtime.jobs.Job;
 import org.eclipse.core.runtime.preferences.IEclipsePreferences;
@@ -37,7 +38,9 @@ import org.eclipse.jdt.core.JavaCore;
 
 /// Keeps the problem markers of templates up to date, in a background job: a template when it is
 /// saved, all templates of a project when its Java code or message catalogs change (a component may
-/// have been added or renamed), and all templates when the bundle starts or a severity changes.
+/// have been added or renamed), and all templates when the bundle starts. A severity change only
+/// touches the markers of its check, and only a check turned on validates all templates again.
+/// Saved templates go first, also in the middle of validating all of them.
 ///
 /// Only templates in source folders of Java projects using Tapestry are validated, so copies in
 /// output folders (`target/classes`) get no markers.
@@ -63,9 +66,41 @@ public final class TemplateValidation
     /// Waits for further changes, e.g. while a refactoring touches many files.
     private static final long DELAY_MS = 500;
 
-    private final Set<IFile>    pendingFiles    = new LinkedHashSet<>();
-    private final Set<IProject> pendingProjects = new LinkedHashSet<>();
-    private final Job           job             = Job.create("Validating Tapestry templates", this::run);
+    /// What a severity change does to the markers of its check.
+    enum SeverityChange {
+        NONE,
+        /// Warning and error: the markers stay, with the new severity.
+        SEVERITY,
+        /// Turned off: the markers go.
+        REMOVE,
+        /// Turned on: all templates are validated for the check.
+        VALIDATE;
+
+        static SeverityChange of(String before, String after) {
+            if (before.equals(after)) {
+                return NONE;
+            }
+
+            if (TapestryPreferences.IGNORE.equals(after)) {
+                return REMOVE;
+            }
+
+            if (TapestryPreferences.IGNORE.equals(before)) {
+                return VALIDATE;
+            }
+
+            return SEVERITY;
+        }
+    }
+
+    private final Set<IFile>                    pendingFiles    = new LinkedHashSet<>();
+    private final Set<IProject>                 pendingProjects = new LinkedHashSet<>();
+    /// Checks turned on: every template is validated for them alone.
+    private final Set<TemplateValidator.Check>  pendingChecks   = EnumSet.noneOf(TemplateValidator.Check.class);
+    /// Checks whose severity changed or that were turned off: their markers are updated or removed.
+    private final Set<TemplateValidator.Check>  pendingMarkers  = EnumSet.noneOf(TemplateValidator.Check.class);
+    private final Job                           job             =
+        Job.create("Validating Tapestry templates", this::run);
 
     private TemplateValidation() {
         this.job.setSystem(true);
@@ -100,9 +135,32 @@ public final class TemplateValidation
 
     @Override
     public void preferenceChange(IEclipsePreferences.PreferenceChangeEvent event) {
-        if (event.getKey().startsWith(TapestryPreferences.VALIDATION_PREFIX)) {
-            validateAll();
+        String key = event.getKey();
+        TemplateValidator.Check check = TemplateValidator.Check.forPreference(key);
+        if (check == null) {
+            return;
         }
+
+        String before = TapestryPreferences.severity(key, event.getOldValue());
+        String after = TapestryPreferences.severity(key, event.getNewValue());
+        SeverityChange change = SeverityChange.of(before, after);
+        synchronized (this) {
+            switch (change) {
+                case NONE -> {
+                    return;
+                }
+                case SEVERITY, REMOVE -> {
+                    this.pendingMarkers.add(check);
+                    this.pendingChecks.remove(check);
+                }
+                case VALIDATE -> {
+                    this.pendingChecks.add(check);
+                    this.pendingMarkers.remove(check);
+                }
+            }
+        }
+
+        this.job.schedule(DELAY_MS);
     }
 
     @Override
@@ -179,59 +237,134 @@ public final class TemplateValidation
     }
 
     private IStatus run(IProgressMonitor monitor) {
-        List<IFile> files;
         List<IProject> projects;
+        Set<TemplateValidator.Check> addedChecks;
+        Set<TemplateValidator.Check> changedChecks;
 
         synchronized (this) {
             projects = new ArrayList<>(this.pendingProjects);
             this.pendingProjects.clear();
-            files = new ArrayList<>(this.pendingFiles);
-            this.pendingFiles.clear();
+            addedChecks = EnumSet.copyOf(this.pendingChecks);
+            this.pendingChecks.clear();
+            changedChecks = EnumSet.copyOf(this.pendingMarkers);
+            this.pendingMarkers.clear();
         }
 
-        Map<IProject, Set<IFile>> templates = new LinkedHashMap<>();
-        for (IProject project : projects) {
-            List<IFile> projectTemplates = templatesOf(project);
-            templates.computeIfAbsent(project, _ -> new LinkedHashSet<>()) //
-                     .addAll(projectTemplates);
-        }
-
-        for (IFile file : files) {
-            templates.computeIfAbsent(file.getProject(), _ -> new LinkedHashSet<>()) //
-                     .add(file);
-        }
-
-        int templateCount = templates.values() //
-                                     .stream() //
-                                     .mapToInt(Set::size) //
-                                     .sum();
-        SubMonitor progress = SubMonitor.convert(monitor, templateCount);
         Map<TemplateValidator.Check, Integer> severities = severities();
-        for (Map.Entry<IProject, Set<IFile>> entry : templates.entrySet()) {
-            if (progress.isCanceled()) {
-                return Status.CANCEL_STATUS;
+        Set<TemplateValidator.Check> allChecks = EnumSet.allOf(TemplateValidator.Check.class);
+        try {
+            updateMarkers(changedChecks, severities);
+            validatePendingFiles(severities, monitor);
+            for (IProject project : projects) {
+                List<IFile> templates = templatesOf(project);
+                validate(project, templates, severities, allChecks, monitor, true);
             }
 
-            validate(entry.getKey(), entry.getValue(), severities, progress);
+            addedChecks.retainAll(severities.keySet());
+            if (!addedChecks.isEmpty()) {
+                for (IProject project : ResourcesPlugin.getWorkspace().getRoot().getProjects()) {
+                    if (!projects.contains(project)) {
+                        List<IFile> templates = templatesOf(project);
+                        validate(project, templates, severities, addedChecks, monitor, true);
+                    }
+                }
+            }
+        }
+        catch (OperationCanceledException e) {
+            return Status.CANCEL_STATUS;
         }
 
         return Status.OK_STATUS;
     }
 
-    private static void validate(IProject project,
-                                 Set<IFile> templates,
-                                 Map<TemplateValidator.Check, Integer> severities,
-                                 SubMonitor progress) {
+    /// Validates the templates saved since the last call for all checks.
+    private void validatePendingFiles(Map<TemplateValidator.Check, Integer> severities, IProgressMonitor monitor) {
+        List<IFile> files;
+        synchronized (this) {
+            files = new ArrayList<>(this.pendingFiles);
+            this.pendingFiles.clear();
+        }
+
+        Map<IProject, List<IFile>> byProject = new LinkedHashMap<>();
+        for (IFile file : files) {
+            byProject.computeIfAbsent(file.getProject(), _ -> new ArrayList<>()) //
+                     .add(file);
+        }
+
+        Set<TemplateValidator.Check> allChecks = EnumSet.allOf(TemplateValidator.Check.class);
+        for (Map.Entry<IProject, List<IFile>> entry : byProject.entrySet()) {
+            IProject project = entry.getKey();
+            List<IFile> templates = entry.getValue();
+            validate(project, templates, severities, allChecks, monitor, false);
+        }
+    }
+
+    /// Sets the severity of the markers of `checks`, or removes them for checks turned off.
+    private static void updateMarkers(Set<TemplateValidator.Check> checks,
+                                      Map<TemplateValidator.Check, Integer> severities) {
+        if (checks.isEmpty()) {
+            return;
+        }
+
+        IWorkspace workspace = ResourcesPlugin.getWorkspace();
+        try {
+            workspace.run(_ -> {
+                IMarker[] markers = workspace.getRoot().findMarkers(MARKER, false, IResource.DEPTH_INFINITE);
+                for (IMarker marker : markers) {
+                    TemplateValidator.Check check = checkOf(marker);
+                    if (check == null || !checks.contains(check)) {
+                        continue;
+                    }
+
+                    Integer severity = severities.get(check);
+                    if (severity == null) {
+                        marker.delete();
+                    }
+                    else {
+                        marker.setAttribute(IMarker.SEVERITY, severity);
+                    }
+                }
+            }, null, IWorkspace.AVOID_UPDATE, null);
+        }
+        catch (CoreException e) {
+            ILog.of(TemplateValidation.class).error("Updating template markers failed", e);
+        }
+    }
+
+    private static TemplateValidator.Check checkOf(IMarker marker) {
+        String name = marker.getAttribute(CHECK, "");
+        for (TemplateValidator.Check check : TemplateValidator.Check.values()) {
+            if (check.name().equals(name)) {
+                return check;
+            }
+        }
+
+        return null;
+    }
+
+    /// Validates `templates` for those of `scope` that are enabled, and replaces their markers of
+    /// `scope`. With `yieldToSaves`, templates saved meanwhile are validated first.
+    ///
+    /// @throws OperationCanceledException if the job is canceled
+    private void validate(IProject project,
+                          Collection<IFile> templates,
+                          Map<TemplateValidator.Check, Integer> severities,
+                          Set<TemplateValidator.Check> scope,
+                          IProgressMonitor monitor,
+                          boolean yieldToSaves) {
         try {
             if (!project.isOpen()) {
                 return;
             }
 
+            Set<TemplateValidator.Check> checks = EnumSet.noneOf(TemplateValidator.Check.class);
+            checks.addAll(severities.keySet());
+            checks.retainAll(scope);
             IJavaProject javaProject = JavaCore.create(project);
-            boolean active = !severities.isEmpty() && TemplateValidator.usesTapestry(javaProject);
+            boolean active = !checks.isEmpty() && TemplateValidator.usesTapestry(javaProject);
             TemplateValidator validator;
             if (active) {
-                validator = new TemplateValidator(javaProject, severities.keySet(), progress);
+                validator = new TemplateValidator(javaProject, checks, monitor);
             }
             else {
                 validator = null;
@@ -247,8 +380,12 @@ public final class TemplateValidation
             }
 
             for (IFile template : templates) {
-                if (progress.isCanceled()) {
-                    return;
+                if (monitor.isCanceled()) {
+                    throw new OperationCanceledException();
+                }
+
+                if (yieldToSaves) {
+                    validatePendingFiles(severities, monitor);
                 }
 
                 if (template.exists()) {
@@ -264,10 +401,8 @@ public final class TemplateValidation
                         problems = List.of();
                     }
 
-                    update(template, problems, severities);
+                    update(template, problems, severities, scope);
                 }
-
-                progress.worked(1);
             }
         }
         catch (CoreException e) {
@@ -277,11 +412,21 @@ public final class TemplateValidation
         }
     }
 
-    /// Replaces the template's markers, unless they are the same already.
+    /// Replaces the template's markers of the checks in `scope`, unless they are the same already.
     private static void update(IFile template,
                                List<TemplateValidator.Problem> problems,
-                               Map<TemplateValidator.Check, Integer> severities) throws CoreException {
-        IMarker[] existing = template.findMarkers(MARKER, false, IResource.DEPTH_ZERO);
+                               Map<TemplateValidator.Check, Integer> severities,
+                               Set<TemplateValidator.Check> scope) throws CoreException {
+        IMarker[] markers = template.findMarkers(MARKER, false, IResource.DEPTH_ZERO);
+        List<IMarker> inScope = new ArrayList<>();
+        for (IMarker marker : markers) {
+            TemplateValidator.Check check = checkOf(marker);
+            if (check == null || scope.contains(check)) {
+                inScope.add(marker);
+            }
+        }
+
+        IMarker[] existing = inScope.toArray(IMarker[]::new);
         if (existing.length == 0 && problems.isEmpty()) {
             return;
         }
@@ -301,7 +446,10 @@ public final class TemplateValidation
         IWorkspace workspace = template.getWorkspace();
         ISchedulingRule markerRule = workspace.getRuleFactory().markerRule(template);
         workspace.run(_ -> {
-            template.deleteMarkers(MARKER, false, IResource.DEPTH_ZERO);
+            for (IMarker marker : existing) {
+                marker.delete();
+            }
+
             for (TemplateValidator.Problem problem : problems) {
                 Integer severity = severities.get(problem.check());
                 int lineNumber = line(content, problem.offset());
