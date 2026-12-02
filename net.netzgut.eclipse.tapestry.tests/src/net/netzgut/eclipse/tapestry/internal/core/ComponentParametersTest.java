@@ -106,7 +106,8 @@ class ComponentParametersTest {
     @Test
     void proposesMissingParametersRequiredFirst() throws CoreException {
         // ACT & ASSERT
-        assertEquals(List.of("source=\"\"", "caption=\"\"", "empty=\"\"", "row=\"\"", "rowClass=\"\""), replacements("<t:list |/>"));
+        assertEquals(List.of("source=\"\"", "caption=\"\"", "empty=\"\"", "row=\"\"", "rowClass=\"\""),
+                     replacements("<t:list |/>"));
         assertEquals(List.of("row=\"\"", "rowClass=\"\""), replacements("<t:list source=\"x\" r|/>"));
         assertEquals(List.of("source", "caption", "row", "rowClass"), replacements("<t:list empty=\"x\"><p:|"));
         assertEquals(List.of("rowClass"), replacements("<t:list rowC|=\"odd\"/>"));

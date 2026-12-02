@@ -100,8 +100,8 @@ public final class TemplateCompletion {
         };
     }
 
-    /// Component names as an element name (`<t:layout.header>`) or as a `t:type` value
-    /// (`layout/header`).
+    /// Component names as an element name (`<t:layout.header>`) or as a `t:type`
+    /// value (`layout/header`).
     private static List<Candidate> componentNames(IJavaProject project,
                                                   String content,
                                                   TemplateReference reference,

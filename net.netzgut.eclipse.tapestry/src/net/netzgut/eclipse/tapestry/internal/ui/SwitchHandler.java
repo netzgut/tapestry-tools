@@ -95,10 +95,7 @@ public class SwitchHandler extends AbstractHandler {
         }
 
         Shell shell = HandlerUtil.getActiveShellChecked(event);
-        String question = type.getElementName()
-                          + " has no template. Create "
-                          + file.getFullPath().makeRelative()
-                          + "?";
+        String question = type.getElementName() + " has no template. Create " + file.getFullPath().makeRelative() + "?";
         boolean create = MessageDialog.openQuestion(shell, "Create Template", question);
         if (!create) {
             return true;

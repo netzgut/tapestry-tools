@@ -171,8 +171,7 @@ public record PropertyExpression(List<String> path,
 
         String name = template.substring(nameStart, nameEnd);
         String lowerCaseName = name.toLowerCase(Locale.ROOT);
-        if (!name.isEmpty()
-            && (!Character.isJavaIdentifierStart(name.charAt(0)) || KEYWORDS.contains(lowerCaseName))) {
+        if (!name.isEmpty() && (!Character.isJavaIdentifierStart(name.charAt(0)) || KEYWORDS.contains(lowerCaseName))) {
             return null; // number, keyword
         }
 

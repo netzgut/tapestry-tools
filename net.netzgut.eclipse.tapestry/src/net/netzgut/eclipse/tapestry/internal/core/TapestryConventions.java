@@ -60,8 +60,8 @@ public final class TapestryConventions {
         return names;
     }
 
-    /// `ProductPage`, `admin/userpage`: ends with `page` in any case, right after a letter, digit or
-    /// `_`. The same as Tapestry's `.*/?\w+page$` (case-insensitive), so `Page` and `admin/Page`
+    /// `ProductPage`, `admin/userpage`: ends with `page` in any case, right after a letter, digit
+    /// or `_`. The same as Tapestry's `.*/?\w+page$` (case-insensitive), so `Page` and `admin/Page`
     /// keep their name.
     static boolean endsWithPage(String logicalName) {
         int suffixStart = logicalName.length() - PAGE_SUFFIX.length();

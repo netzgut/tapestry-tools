@@ -38,9 +38,8 @@ public final class AttributeRemoval {
     /// The start tag containing `offset`, or `null`. Scans forward, because a `>` in a quoted value
     /// would stop a backward search.
     private static TemplateReference.Tag tagAt(String template, int offset) {
-        for (int start = TemplateReference.nextTag(template, 0);
-             start >= 0 && start < offset;
-             start = TemplateReference.nextTag(template, start + 1)) {
+        for (int start = TemplateReference.nextTag(template, 0); start >= 0 && start < offset; start =
+            TemplateReference.nextTag(template, start + 1)) {
             if (template.startsWith("</", start)) {
                 continue;
             }

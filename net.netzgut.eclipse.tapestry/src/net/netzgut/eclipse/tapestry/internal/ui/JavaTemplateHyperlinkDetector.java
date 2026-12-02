@@ -108,10 +108,8 @@ public class JavaTemplateHyperlinkDetector extends AbstractHyperlinkDetector {
                 List<FileLocation> targets = HandlerSupport.search("Searching templates failed", this::locate);
                 if (targets != null) {
                     String title = getHyperlinkText();
-                    String notFoundMessage = "No component '"
-                                             + this.id
-                                             + "' in the templates of "
-                                             + this.type.getElementName();
+                    String notFoundMessage =
+                        "No component '" + this.id + "' in the templates of " + this.type.getElementName();
                     HandlerSupport.openOrChoose(title, notFoundMessage, targets);
                 }
             }

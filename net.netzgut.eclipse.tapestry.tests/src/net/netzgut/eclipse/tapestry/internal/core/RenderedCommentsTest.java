@@ -29,10 +29,9 @@ class RenderedCommentsTest {
         List<RenderedComments.Comment> comments = RenderedComments.find(template);
 
         // ASSERT
-        List<String> texts = comments.stream()
-                                     .map(comment -> template.substring(comment.offset(),
-                                                                        comment.offset() + comment.length()))
-                                     .toList();
+        List<String> texts =
+            comments.stream().map(comment -> template.substring(comment.offset(), comment.offset() + comment.length()))
+                    .toList();
         List<String> expected = List.of();
         if (!rendered.isEmpty()) {
             expected = List.of(rendered.split(";"));
@@ -50,9 +49,7 @@ class RenderedCommentsTest {
         List<RenderedComments.Comment> comments = RenderedComments.find(template);
 
         // ASSERT
-        List<Boolean> insideRoot = comments.stream()
-                                           .map(RenderedComments.Comment::insideRoot)
-                                           .toList();
+        List<Boolean> insideRoot = comments.stream().map(RenderedComments.Comment::insideRoot).toList();
         assertEquals(List.of(false, true, false), insideRoot);
     }
 
@@ -73,7 +70,9 @@ class RenderedCommentsTest {
     @Test
     void wrapsCommentOnItsOwnLinesWithTagsOnLinesOfTheirOwn() {
         // ARRANGE
-        String template = "<div xmlns:t=\"" + NAMESPACE + "\">\r\n"
+        String template = "<div xmlns:t=\""
+                          + NAMESPACE
+                          + "\">\r\n"
                           + "\t  <!-- first line\r\n"
                           + "\t       second line -->\t\r\n"
                           + "</div>";
@@ -84,7 +83,9 @@ class RenderedCommentsTest {
 
         // ASSERT
         String wrapped = edit.applyTo(template);
-        assertEquals("<div xmlns:t=\"" + NAMESPACE + "\">\r\n"
+        assertEquals("<div xmlns:t=\""
+                     + NAMESPACE
+                     + "\">\r\n"
                      + "\t  <t:remove>\r\n"
                      + "\t  <!-- first line\r\n"
                      + "\t       second line -->\r\n"

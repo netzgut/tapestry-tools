@@ -70,10 +70,7 @@ public final class MessageCalls {
 
         String source = literal.getEscapedValue();
         String prefix = source.substring(1, offset - literal.getStartPosition());
-        return new KeyArgument(start,
-                               literal.getLength() - 2,
-                               literal.getLiteralValue(),
-                               prefix);
+        return new KeyArgument(start, literal.getLength() - 2, literal.getLiteralValue(), prefix);
     }
 
     /// By type, or by name if the type cannot be resolved (Tapestry missing from the classpath

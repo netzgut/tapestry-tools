@@ -168,11 +168,8 @@ public class TemplateHyperlinkDetector extends AbstractHyperlinkDetector {
                     HandlerSupport.search("Resolving " + this.reference.name() + " failed", this::resolve);
                 if (targets != null) {
                     String title = getHyperlinkText();
-                    String notFoundMessage = "No parameter '"
-                                             + this.reference.name()
-                                             + "' found in '"
-                                             + this.reference.component()
-                                             + "'";
+                    String notFoundMessage =
+                        "No parameter '" + this.reference.name() + "' found in '" + this.reference.component() + "'";
                     HandlerSupport.openOrChoose(title, notFoundMessage, targets);
                 }
             }

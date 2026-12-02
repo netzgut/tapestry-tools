@@ -80,11 +80,11 @@ public final class RelatedElements {
     private record FileEntry(IFile file, //
                              boolean override) {
 
-        static final Comparator<FileEntry> ORDER =
-            Comparator.comparing(FileEntry::override) //
-                      .thenComparingInt(FileEntry::extensionRank)
-                      // "Index.tml" < "Index_B5.tml" < "Index_B5_de.tml" < "Index_de.tml": plain name first, then suffixes
-                      .thenComparing(entry -> entry.file().getName().toLowerCase(Locale.ROOT));
+        static final Comparator<FileEntry> ORDER = Comparator.comparing(FileEntry::override) //
+                                                             .thenComparingInt(FileEntry::extensionRank)
+                                                             // "Index.tml" < "Index_B5.tml" < "Index_B5_de.tml" < "Index_de.tml": plain name first, then suffixes
+                                                             .thenComparing(entry -> entry.file().getName()
+                                                                                          .toLowerCase(Locale.ROOT));
 
         int extensionRank() {
             String extension = this.file.getFileExtension();

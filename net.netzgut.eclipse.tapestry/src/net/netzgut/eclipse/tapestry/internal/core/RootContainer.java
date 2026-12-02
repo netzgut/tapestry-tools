@@ -10,12 +10,12 @@ import java.util.Set;
 /// The wrap changes nothing a browser renders: the Tapestry namespace declarations move to the new
 /// `<t:container>`, and the old root keeps everything else, `t:type` and ignored attributes
 /// included, one indentation level deeper. Lines starting in text whose whitespace counts keep their
-/// indentation: `<pre>`, `<textarea>`, `<script>` and `<style>` content, CDATA sections and
+/// indentation: the content of `pre`, `textarea`, `script` and `style` elements, CDATA sections and
 /// attribute values.
 public final class RootContainer {
 
-    /// Tapestry elements that are a fine root: `<t:container>`, and `<t:extend>`, which starts every
-    /// template extending its parent's.
+    /// Tapestry elements that are a fine root: `<t:container>`, and `<t:extend>`, which starts
+    /// every template extending its parent's.
     private static final Set<String> CONTAINER_ROOTS = Set.of("container", //
                                                               "extend");
 
@@ -40,8 +40,8 @@ public final class RootContainer {
     private record Span(int start, int end) {
     }
 
-    /// Text whose whitespace counts: a line starting after `after` and up to `through` keeps its
-    /// indentation.
+    /// Text whose whitespace counts: a line starting after `after` and up to `through` keeps
+    /// its indentation.
     private record Verbatim(int after, int through) {
 
         boolean contains(int lineStart) {
@@ -160,8 +160,8 @@ public final class RootContainer {
         return -1;
     }
 
-    /// The `<` of the next start or end tag at or after `from`, skipping comments, CDATA sections and
-    /// processing instructions; -1 if there is none.
+    /// The `<` of the next start or end tag at or after `from`, skipping comments, CDATA sections
+    /// and processing instructions; -1 if there is none.
     private static int nextTag(String template, int from) {
         int start = template.indexOf('<', from);
         while (start >= 0) {
@@ -344,9 +344,8 @@ public final class RootContainer {
                                      int end,
                                      String baseIndent,
                                      List<Verbatim> verbatim) {
-        for (int newline = template.indexOf('\n', startTagEnd);
-             newline >= 0 && newline < end;
-             newline = template.indexOf('\n', newline + 1)) {
+        for (int newline = template.indexOf('\n', startTagEnd); newline >= 0 && newline < end; newline =
+            template.indexOf('\n', newline + 1)) {
             int lineStart = newline + 1;
             if (isVerbatim(verbatim, lineStart)) {
                 continue;
@@ -362,9 +361,8 @@ public final class RootContainer {
                 contentStart++;
             }
 
-            boolean startsElement = contentStart < end
-                                    && template.charAt(contentStart) == '<'
-                                    && !template.startsWith("</", contentStart);
+            boolean startsElement =
+                contentStart < end && template.charAt(contentStart) == '<' && !template.startsWith("</", contentStart);
             if (!startsElement) {
                 continue;
             }

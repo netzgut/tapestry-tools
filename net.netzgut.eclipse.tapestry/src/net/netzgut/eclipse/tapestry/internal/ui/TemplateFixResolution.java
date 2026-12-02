@@ -44,8 +44,8 @@ import net.netzgut.eclipse.tapestry.internal.core.TemplateValidator;
 /// remove an attribute Tapestry ignores, wrap the root element in a `<t:container>`, add a missing
 /// message key to the catalog of the template's class, or wrap a comment in `<t:remove>`.
 ///
-/// Edits go through the file buffer, so an open editor shows them; a file without unsaved changes
-/// is saved right away. Several fixes in one template are applied from the end backwards, so the
+/// Edits go through the file buffer, so an open editor shows them; a file without unsaved changes is
+/// saved right away. Several fixes in one template are applied from the end backwards, so the
 /// offsets of the others stay valid.
 public final class TemplateFixResolution extends WorkbenchMarkerResolution {
 
@@ -183,8 +183,8 @@ public final class TemplateFixResolution extends WorkbenchMarkerResolution {
     }
 
     /// Adds the keys of all markers to the catalogs of their templates' classes and opens the first
-    /// changed catalog, where the new values are still empty. The markers go when the changed catalog
-    /// revalidates the templates.
+    /// changed catalog, where the new values are still empty. The markers go when the changed
+    /// catalog revalidates the templates.
     private static void addMessages(Map<IFile, List<IMarker>> byTemplate, IProgressMonitor monitor) {
         Map<IFile, Set<String>> keysByCatalog = new LinkedHashMap<>();
         Map<IFile, IType> owners = new LinkedHashMap<>();
@@ -267,8 +267,9 @@ public final class TemplateFixResolution extends WorkbenchMarkerResolution {
     /// changes before is saved.
     ///
     /// @return `null` if the edit changed nothing
-    private static <T> Edited<T> editBuffer(IFile file, IProgressMonitor monitor, DocumentEdit<T> edit)
-        throws CoreException, BadLocationException {
+    private static <T> Edited<T> editBuffer(IFile file,
+                                            IProgressMonitor monitor,
+                                            DocumentEdit<T> edit) throws CoreException, BadLocationException {
         ITextFileBufferManager manager = FileBuffers.getTextFileBufferManager();
         IPath path = file.getFullPath();
         manager.connect(path, LocationKind.IFILE, monitor);

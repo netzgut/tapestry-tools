@@ -39,8 +39,8 @@ import org.eclipse.jdt.core.JavaCore;
 /// Keeps the problem markers of templates up to date, in a background job: a template when it is
 /// saved, all templates of a project when its Java code or message catalogs change (a component may
 /// have been added or renamed), and all templates when the bundle starts. A severity change only
-/// touches the markers of its check, and only a check turned on validates all templates again.
-/// Saved templates go first, also in the middle of validating all of them.
+/// touches the markers of its check, and only a check turned on validates all templates again. Saved
+/// templates go first, also in the middle of validating all of them.
 ///
 /// Only templates in source folders of Java projects using Tapestry are validated, so copies in
 /// output folders (`target/classes`) get no markers.
@@ -68,6 +68,7 @@ public final class TemplateValidation
 
     /// What a severity change does to the markers of its check.
     enum SeverityChange {
+
         NONE,
         /// Warning and error: the markers stay, with the new severity.
         SEVERITY,
@@ -93,14 +94,13 @@ public final class TemplateValidation
         }
     }
 
-    private final Set<IFile>                    pendingFiles    = new LinkedHashSet<>();
-    private final Set<IProject>                 pendingProjects = new LinkedHashSet<>();
+    private final Set<IFile>                   pendingFiles    = new LinkedHashSet<>();
+    private final Set<IProject>                pendingProjects = new LinkedHashSet<>();
     /// Checks turned on: every template is validated for them alone.
-    private final Set<TemplateValidator.Check>  pendingChecks   = EnumSet.noneOf(TemplateValidator.Check.class);
+    private final Set<TemplateValidator.Check> pendingChecks   = EnumSet.noneOf(TemplateValidator.Check.class);
     /// Checks whose severity changed or that were turned off: their markers are updated or removed.
-    private final Set<TemplateValidator.Check>  pendingMarkers  = EnumSet.noneOf(TemplateValidator.Check.class);
-    private final Job                           job             =
-        Job.create("Validating Tapestry templates", this::run);
+    private final Set<TemplateValidator.Check> pendingMarkers  = EnumSet.noneOf(TemplateValidator.Check.class);
+    private final Job                          job             = Job.create("Validating Tapestry templates", this::run);
 
     private TemplateValidation() {
         this.job.setSystem(true);

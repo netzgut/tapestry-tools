@@ -34,8 +34,7 @@ final class TemplateProposals {
             String content = document.get();
             List<TemplateCompletion.Candidate> candidates =
                 TemplateCompletion.compute(template, content, offset, monitor);
-            return candidates.stream()
-                             .<ICompletionProposal> map(candidate -> new TemplateProposal(candidate, offset))
+            return candidates.stream().<ICompletionProposal> map(candidate -> new TemplateProposal(candidate, offset))
                              .toList();
         }
         catch (CoreException e) {

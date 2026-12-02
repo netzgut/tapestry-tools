@@ -152,11 +152,12 @@ public sealed interface TemplateElement {
             parameters = List.of();
         }
         else {
-            parameters = ComponentParameters.of(type, monitor).stream()
-                                            .sorted(Comparator.comparing((ComponentParameters.Parameter parameter) -> !parameter.required())
-                                                              .thenComparing(ComponentParameters.Parameter::name,
-                                                                             String.CASE_INSENSITIVE_ORDER))
-                                            .toList();
+            parameters =
+                ComponentParameters.of(type, monitor).stream()
+                                   .sorted(Comparator.comparing((ComponentParameters.Parameter parameter) -> !parameter.required())
+                                                     .thenComparing(ComponentParameters.Parameter::name,
+                                                                    String.CASE_INSENSITIVE_ORDER))
+                                   .toList();
         }
 
         return new Component(reference.kind(), reference.value(), type, parameters);

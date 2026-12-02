@@ -78,10 +78,7 @@ public class TemplateTextHover
         try {
             IFile file = TemplateHyperlinkDetector.fileOf(document);
             String text = document.get();
-            TemplateElement element = TemplateElement.at(file,
-                                                         text,
-                                                         region.getOffset(),
-                                                         new NullProgressMonitor());
+            TemplateElement element = TemplateElement.at(file, text, region.getOffset(), new NullProgressMonitor());
             if (element != null) {
                 return input(element);
             }
@@ -181,8 +178,7 @@ public class TemplateTextHover
         String typeName = Signature.toString(typeSignature);
         String simpleTypeName = Signature.getSimpleName(typeName);
         StringBuilder html = new StringBuilder("<b>").append(Strings.escapeHtml(parameter.name())) //
-                                                     .append("</b> <code>")
-                                                     .append(Strings.escapeHtml(simpleTypeName))
+                                                     .append("</b> <code>").append(Strings.escapeHtml(simpleTypeName))
                                                      .append("</code>");
 
         if (parameter.required()) {
@@ -190,7 +186,8 @@ public class TemplateTextHover
         }
 
         if (!parameter.defaultPrefix().equalsIgnoreCase("prop")) {
-            html.append(" – default prefix <code>").append(Strings.escapeHtml(parameter.defaultPrefix())).append(":</code>");
+            html.append(" – default prefix <code>").append(Strings.escapeHtml(parameter.defaultPrefix()))
+                .append(":</code>");
         }
 
         String summary = summary(parameter.field());

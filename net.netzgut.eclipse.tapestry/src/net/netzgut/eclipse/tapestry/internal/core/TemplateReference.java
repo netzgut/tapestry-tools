@@ -355,7 +355,7 @@ public record TemplateReference(Kind kind, String value, int offset, int length)
 
     record Tag(String name, int nameOffset, List<Attribute> attributes, int end) {
 
-        /// Whether this complete start tag closes itself (`<br/>`).
+        /// Whether this complete start tag closes itself with `/>`.
         boolean isSelfClosing(String template) {
             return this.end < template.length()
                    && template.charAt(this.end) == '>'

@@ -6,9 +6,8 @@ import java.util.TreeSet;
 import java.util.regex.Pattern;
 
 /// HTML comments that Tapestry sends to the client. Tapestry renders every comment of a template,
-/// before and after the root element too, except those inside `<t:remove>` and those directly
-/// inside `<t:extend>`. Conditional comments (`<!--[if IE]>`) are meant for the browser and don't
-/// count.
+/// before and after the root element too, except those inside `<t:remove>` and those directly inside
+/// `<t:extend>`. Conditional comments (`<!--[if IE]>`) are meant for the browser and don't count.
 public final class RenderedComments {
 
     private static final String COMMENT_START = "<!--";
@@ -21,7 +20,7 @@ public final class RenderedComments {
     /// A comment from `<!--` up to and including `-->`.
     ///
     /// @param insideRoot whether it is inside the root element; only there can it be wrapped, as XML
-    ///                   allows a single root element
+    ///            allows a single root element
     record Comment(int offset, //
                    int length,
                    boolean insideRoot) {
@@ -31,10 +30,12 @@ public final class RenderedComments {
     static List<Comment> find(String template) {
         TemplateReference.Namespaces namespaces = TemplateReference.Namespaces.of(template);
         List<Comment> comments = new ArrayList<>();
+
         int depth = 0;
         int removeDepth = 0;
         int extendDepth = -1;
         int start = template.indexOf('<');
+
         while (start >= 0) {
             if (template.startsWith(COMMENT_START, start)) {
                 int end = template.indexOf(COMMENT_END, start + COMMENT_START.length());
@@ -84,6 +85,7 @@ public final class RenderedComments {
             boolean tapestry = namespaces.isTapestry(prefix);
             boolean remove = tapestry && localName.equalsIgnoreCase("remove");
             boolean extend = tapestry && localName.equalsIgnoreCase("extend");
+
             if (template.startsWith("</", start)) {
                 if (remove && removeDepth > 0) {
                     removeDepth--;
@@ -115,7 +117,8 @@ public final class RenderedComments {
     /// Wraps the rendered comment starting at `offset` in `<t:remove>`, with the template's prefix
     /// for Tapestry's namespace; `null` if no such comment starts there any more, it is outside the
     /// root element, or the template declares no such prefix. A comment on lines of its own keeps
-    /// them and gets the tags on lines of their own, at its indentation; any other is wrapped inline.
+    /// them and gets the tags on lines of their own, at its indentation; any other is
+    /// wrapped inline.
     public static TemplateEdit wrap(String template, int offset) {
         String prefix = tapestryPrefix(template);
         if (prefix == null) {
@@ -132,6 +135,7 @@ public final class RenderedComments {
                 String indent = template.substring(lineStart, offset);
                 boolean ownLines = indent.isBlank() && Strings.isBlankLine(template, end);
                 String wrapped;
+
                 if (ownLines) {
                     String separator = Strings.lineSeparator(template);
                     wrapped = open + separator + indent + text + separator + indent + close;

@@ -117,10 +117,7 @@ public final class TemplateQuickAssistProcessor implements IQuickAssistProcessor
 
     /// Runs a marker resolution as a quick assist proposal. The resolution edits the file buffer,
     /// which is the editor's document.
-    private record ResolutionProposal(IMarkerResolution resolution,
-                                      IMarker marker)
-        implements
-            ICompletionProposal {
+    private record ResolutionProposal(IMarkerResolution resolution, IMarker marker) implements ICompletionProposal {
 
         @Override
         public void apply(IDocument document) {

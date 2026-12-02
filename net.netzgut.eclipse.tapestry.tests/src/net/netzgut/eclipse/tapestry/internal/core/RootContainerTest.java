@@ -12,13 +12,14 @@ class RootContainerTest {
     @Test
     void wrapsComponentRootAndKeepsItsAttributes() {
         // ARRANGE
-        String template = """
-            <div class="row" xmlns:t="http://tapestry.apache.org/schema/tapestry_5_1_0.xsd" xmlns:p="tapestry:parameter" t:type="layout">
+        String template =
+            """
+                <div class="row" xmlns:t="http://tapestry.apache.org/schema/tapestry_5_1_0.xsd" xmlns:p="tapestry:parameter" t:type="layout">
 
-                <form t:type="form">
-                </form>
-            </div>
-            """;
+                    <form t:type="form">
+                    </form>
+                </div>
+                """;
 
         // ACT
         String wrapped = wrap(template);
@@ -105,7 +106,8 @@ class RootContainerTest {
     @Test
     void keepsTabsAndLineSeparators() {
         // ARRANGE
-        String template = "<div xmlns:t=\"http://tapestry.apache.org/schema/tapestry_5_4.xsd\">\r\n\t<span/>\r\n</div>\r\n";
+        String template =
+            "<div xmlns:t=\"http://tapestry.apache.org/schema/tapestry_5_4.xsd\">\r\n\t<span/>\r\n</div>\r\n";
 
         // ACT
         String wrapped = wrap(template);
@@ -226,15 +228,16 @@ class RootContainerTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = { //
-        "<t:container xmlns:t=\"http://tapestry.apache.org/schema/tapestry_5_4.xsd\"><div/></t:container>",
-        "<tap:container xmlns:tap=\"http://tapestry.apache.org/schema/tapestry_5_4.xsd\"/>",
-        "<t:extend xmlns:t=\"http://tapestry.apache.org/schema/tapestry_5_4.xsd\"><t:replace id=\"a\"/></t:extend>",
-        "<!-- nothing -->",
-        "<div><p>unfinished",
-        "<div class=\"a\"\n<p>x</p>",
-        "<div><br/\n<p>x</p></div>",
-        "" })
+    @ValueSource(
+        strings = { //
+                    "<t:container xmlns:t=\"http://tapestry.apache.org/schema/tapestry_5_4.xsd\"><div/></t:container>",
+                    "<tap:container xmlns:tap=\"http://tapestry.apache.org/schema/tapestry_5_4.xsd\"/>",
+                    "<t:extend xmlns:t=\"http://tapestry.apache.org/schema/tapestry_5_4.xsd\"><t:replace id=\"a\"/></t:extend>",
+                    "<!-- nothing -->",
+                    "<div><p>unfinished",
+                    "<div class=\"a\"\n<p>x</p>",
+                    "<div><br/\n<p>x</p></div>",
+                    "" })
     void leavesContainersAndUnfinishedTemplatesAlone(String template) {
         // ACT
         TemplateEdit edit = RootContainer.wrap(template);
