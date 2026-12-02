@@ -89,14 +89,25 @@ Templates get problem markers for:
 *   `message:` keys that are in no related catalog, with a quick fix that adds them to the catalog of the page or component
 *   Optionally, component ids without a field or event handler
 *   Optionally, comments Tapestry sends to the client, with a quick fix that wraps them in `<t:remove>`
-*   Optionally, a root element other than `<t:container>`, with a quick fix that wraps it in one
+*   Optionally, a root element other than `<t:container>` or `<t:extend>`, with a quick fix that wraps it in a `<t:container>`
 *   Optionally, properties and methods in property expressions that their type doesn't have, as Tapestry fails to load the page. It stays silent where it can't be sure: type variables, unresolved types, and templates whose class has subclasses
 
 Templates are checked when saved, and all templates of a project when its classes or catalogs change.
 
+Each check can be set to error, warning or ignore under _Preferences > Tapestry Tools_.
+The checks marked "optionally" are set to ignore by default.
+
+Quick fixes are offered with <kbd>Ctrl</kbd>+<kbd>1</kbd> on the marker in the template, or from the _Problems_ view.
+They show the Tapestry logo.
+The _Problems_ view can apply a fix to all markers of its kind at once.
+
 ## Preferences
 
 See _Preferences > Tapestry Tools_ and _Java > Editor > Content Assist > Advanced_.
+
+## Changes
+
+See the [changelog](CHANGELOG.md).
 
 ## Building
 
