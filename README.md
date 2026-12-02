@@ -1,3 +1,8 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/netzgut-logo-dark.png">
+  <img alt="netzgut" src="docs/images/netzgut-logo-light.png" height="48">
+</picture>
+
 # Tapestry Tools for Eclipse
 
 Lightweight [Apache Tapestry](https://tapestry.apache.org/) support for Eclipse: navigation between page and component classes and their resources, refactoring that keeps them together, hover and validation in templates, and content assist in Java and templates.
