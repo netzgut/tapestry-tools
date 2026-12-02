@@ -104,6 +104,7 @@ public class TapestryPreferencePage extends FieldEditorPreferencePage implements
         severity(TapestryPreferences.VALIDATE_DUPLICATE_IDS, "D&uplicate component and block ids:", templates);
         severity(TapestryPreferences.VALIDATE_RENDERED_COMMENTS, "Comments rendered to the c&lient:", templates);
         severity(TapestryPreferences.VALIDATE_ROOT_CONTAINER, "Root element other than t:co&ntainer:", templates);
+        severity(TapestryPreferences.VALIDATE_PROPERTIES, "Unknown properties in e&xpressions:", templates);
         hint(templates,
              "Templates are checked when saved, and all of a project's templates when its classes or message "
                         + "catalogs change. Keys in catalogs contributed by modules aren't known.");

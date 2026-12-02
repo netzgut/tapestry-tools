@@ -2,6 +2,8 @@ package net.netzgut.eclipse.tapestry.internal.core;
 
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import java.util.Hashtable;
 
 import org.eclipse.core.resources.IContainer;
 import org.eclipse.core.resources.IFile;
@@ -20,8 +22,10 @@ import org.eclipse.jdt.core.JavaCore;
 /// A Java project in the test workspace, laid out like a Gradle/Maven Tapestry app.
 public final class TestProject implements AutoCloseable {
 
-    public final IProject     project;
-    public final IJavaProject javaProject;
+    public final IProject             project;
+    public final IJavaProject         javaProject;
+    /// The workspace's JDT options before [#addJre()], restored by [#close()].
+    private Hashtable<String, String> optionsBeforeJre;
 
     private TestProject(IProject project) {
         this.project = project;
@@ -60,6 +64,19 @@ public final class TestProject implements AutoCloseable {
                                            result.mkdirs("bin").getFullPath(),
                                            null);
         return result;
+    }
+
+    /// Adds the default JRE to the classpath, so `java.lang.Object` and the JDK's types resolve.
+    ///
+    /// Resolving it raises the workspace's compiler compliance to the JRE's, and then `ASTParser`
+    /// fails in projects without a JRE. [#close()] restores the options for the tests after.
+    public void addJre() throws CoreException {
+        this.optionsBeforeJre = JavaCore.getOptions();
+        IClasspathEntry[] entries = this.javaProject.getRawClasspath();
+        IClasspathEntry[] withJre = Arrays.copyOf(entries, entries.length + 1);
+        IPath container = IPath.fromPortableString("org.eclipse.jdt.launching.JRE_CONTAINER");
+        withJre[entries.length] = JavaCore.newContainerEntry(container);
+        this.javaProject.setRawClasspath(withJre, null);
     }
 
     public IFile file(String path) {
@@ -102,5 +119,8 @@ public final class TestProject implements AutoCloseable {
     @Override
     public void close() throws CoreException {
         this.project.delete(true, true, null);
+        if (this.optionsBeforeJre != null) {
+            JavaCore.setOptions(this.optionsBeforeJre);
+        }
     }
 }

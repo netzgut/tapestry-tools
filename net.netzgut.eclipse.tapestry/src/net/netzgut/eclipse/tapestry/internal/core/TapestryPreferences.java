@@ -49,6 +49,7 @@ public final class TapestryPreferences {
     public static final String VALIDATE_DUPLICATE_IDS       = "validation.duplicateIds";
     public static final String VALIDATE_RENDERED_COMMENTS   = "validation.renderedComments";
     public static final String VALIDATE_ROOT_CONTAINER      = "validation.rootContainer";
+    public static final String VALIDATE_PROPERTIES          = "validation.unknownProperties";
 
     public static final String ERROR   = "error";
     public static final String WARNING = "warning";
@@ -63,8 +64,8 @@ public final class TapestryPreferences {
         return Platform.getPreferencesService().getString(QUALIFIER, key, WARNING, null);
     }
 
-    /// The severity `value` stands for, as stored for `key` in the instance scope: [#ERROR],
-    /// [#WARNING] or [#IGNORE], and the default for `null`, which means not set.
+    /// The severity `value` stands for, as stored for `key` in the instance scope:
+    /// [#ERROR], [#WARNING] or [#IGNORE], and the default for `null`, which means not set.
     public static String severity(String key, Object value) {
         if (value instanceof String severity) {
             return severity;
@@ -122,6 +123,8 @@ public final class TapestryPreferences {
             defaults.put(VALIDATE_RENDERED_COMMENTS, IGNORE);
             // Any root element works; wrapping it in a container is a house style
             defaults.put(VALIDATE_ROOT_CONTAINER, IGNORE);
+            // Checked through the Java model, which may miss generated or non-Java members
+            defaults.put(VALIDATE_PROPERTIES, IGNORE);
         }
     }
 

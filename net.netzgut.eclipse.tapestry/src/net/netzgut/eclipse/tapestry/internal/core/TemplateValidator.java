@@ -32,8 +32,8 @@ import org.eclipse.jdt.core.JavaCore;
 /// Finds what Tapestry can't resolve or rejects in a template: unknown component types, mixins and
 /// pages, parameters Tapestry would ignore or reject, required parameters without a binding,
 /// component and block ids used twice, and message keys in none of the catalogs. Optionally also
-/// component ids without a field or event handler, comments rendered to the client and root
-/// elements other than `<t:container>`.
+/// component ids without a field or event handler, comments rendered to the client and root elements
+/// other than `<t:container>`.
 ///
 /// A validator is meant for one run over one or more templates of a project: it remembers what
 /// it resolved.
@@ -49,7 +49,8 @@ public final class TemplateValidator {
         UNKNOWN_COMPONENT_ID(TapestryPreferences.VALIDATE_COMPONENT_IDS),
         DUPLICATE_ID(TapestryPreferences.VALIDATE_DUPLICATE_IDS),
         RENDERED_COMMENT(TapestryPreferences.VALIDATE_RENDERED_COMMENTS),
-        ROOT_NOT_CONTAINER(TapestryPreferences.VALIDATE_ROOT_CONTAINER);
+        ROOT_NOT_CONTAINER(TapestryPreferences.VALIDATE_ROOT_CONTAINER),
+        UNKNOWN_PROPERTY(TapestryPreferences.VALIDATE_PROPERTIES);
 
         /// The preference holding this check's severity.
         public final String preference;
@@ -107,18 +108,22 @@ public final class TemplateValidator {
                          boolean implicitMixins) {
     }
 
-    private final IJavaProject      project;
-    private final Set<Check>        checks;
-    private final IProgressMonitor  monitor;
-    private final ComponentResolver resolver;
-    private final Map<IType, Model> models = new HashMap<>();
-    private Set<String>             globalKeys;
+    private final IJavaProject         project;
+    private final Set<Check>           checks;
+    private final IProgressMonitor     monitor;
+    private final ComponentResolver    resolver;
+    private final Map<IType, Model>    models             = new HashMap<>();
+    private final PropertyChecker      properties;
+    /// Whether a component parameter takes a property expression, by `component/parameter`.
+    private final Map<String, Boolean> propertyParameters = new HashMap<>();
+    private Set<String>                globalKeys;
 
     public TemplateValidator(IJavaProject project, Set<Check> checks, IProgressMonitor monitor) {
         this.project = project;
         this.checks = checks;
         this.monitor = monitor;
         this.resolver = new ComponentResolver(project, monitor);
+        this.properties = new PropertyChecker(monitor);
     }
 
     /// The problems in `content`, the text of `template`, in document order.
@@ -142,8 +147,8 @@ public final class TemplateValidator {
             }
 
             if (tag != null) {
-                boolean needsClasses = this.checks.contains(Check.UNKNOWN_COMPONENT_ID)
-                                       || this.checks.contains(Check.MISSING_PARAMETER);
+                boolean needsClasses =
+                    this.checks.contains(Check.UNKNOWN_COMPONENT_ID) || this.checks.contains(Check.MISSING_PARAMETER);
                 if (needsClasses && classes == null) {
                     classes = TemplateLocator.findClasses(template, this.monitor);
                 }
@@ -153,6 +158,14 @@ public final class TemplateValidator {
 
         if (this.checks.contains(Check.MISSING_MESSAGE)) {
             validateMessages(template, content, problems);
+        }
+
+        if (this.checks.contains(Check.UNKNOWN_PROPERTY)) {
+            if (classes == null) {
+                classes = TemplateLocator.findClasses(template, this.monitor);
+            }
+
+            validateExpressions(content, classes, problems);
         }
 
         if (this.checks.contains(Check.ROOT_NOT_CONTAINER)) {
@@ -423,9 +436,8 @@ public final class TemplateValidator {
         Map<String, TemplateReference> components = new HashMap<>();
         Map<String, TemplateReference> blocks = new HashMap<>();
         int removeDepth = 0;
-        for (int start = TemplateReference.nextTag(content, 0);
-             start >= 0;
-             start = TemplateReference.nextTag(content, start + 1)) {
+        for (int start = TemplateReference.nextTag(content, 0); start >= 0; start =
+            TemplateReference.nextTag(content, start + 1)) {
             TemplateReference.Tag tag = TemplateReference.Tag.parse(content, start);
             if (tag == null) {
                 continue;
@@ -683,6 +695,99 @@ public final class TemplateValidator {
         catch (CoreException _) {
             return false;
         }
+    }
+
+    /// Segments of property expressions Tapestry can't resolve: it fails to load the page. Silent
+    /// for templates whose class has subclasses, which may render it with their own properties.
+    private void validateExpressions(String content, List<IType> classes, List<Problem> problems) throws CoreException {
+        if (classes.isEmpty()) {
+            return;
+        }
+
+        for (TemplateExpressions.Expression expression : TemplateExpressions.find(content)) {
+            if (this.monitor.isCanceled()) {
+                return;
+            }
+
+            if (expression.parameter() != null && !takesExpression(expression)) {
+                continue;
+            }
+
+            for (List<TemplateExpressions.Segment> chain : TemplateExpressions.chains(expression)) {
+                PropertyChecker.Failure failure = failure(classes, chain);
+                if (failure != null) {
+                    Problem problem = propertyProblem(failure);
+                    problems.add(problem);
+                }
+            }
+        }
+    }
+
+    /// How `chain` fails from every class of the template, or `null` if it resolves from one of
+    /// them, can't be checked, or a class has subclasses.
+    private PropertyChecker.Failure failure(List<IType> classes,
+                                            List<TemplateExpressions.Segment> chain) throws CoreException {
+        PropertyChecker.Failure first = null;
+        for (IType root : classes) {
+            PropertyChecker.Failure failure = this.properties.check(root, chain);
+            if (failure == null) {
+                return null;
+            }
+
+            if (first == null) {
+                first = failure;
+            }
+        }
+
+        for (IType root : classes) {
+            if (this.properties.hasSubclasses(root)) {
+                return null;
+            }
+        }
+
+        return first;
+    }
+
+    private static Problem propertyProblem(PropertyChecker.Failure failure) {
+        TemplateExpressions.Segment segment = failure.segment();
+        String name = segment.name();
+        String typeName = failure.type().getTypeQualifiedName('.');
+        String message;
+        if (failure.method()) {
+            message = "'" + name + "' is a method of " + typeName + "; Tapestry calls it only as " + name + "()";
+        }
+        else if (segment.call()) {
+            message = typeName + " has no method '" + name + "()'; Tapestry fails to load the page";
+        }
+        else {
+            message = typeName + " has no property '" + name + "'; Tapestry fails to load the page";
+        }
+
+        return new Problem(Check.UNKNOWN_PROPERTY, message, segment.offset(), name.length());
+    }
+
+    /// Whether the parameter of `expression` binds values without a prefix as property expressions.
+    private boolean takesExpression(TemplateExpressions.Expression expression) throws CoreException {
+        String component = expression.component();
+        String parameterName = expression.parameter();
+        String key = component.toLowerCase(Locale.ROOT) + "/" + parameterName.toLowerCase(Locale.ROOT);
+        Boolean known = this.propertyParameters.get(key);
+        if (known != null) {
+            return known;
+        }
+
+        boolean result = false;
+        if (!isDynamic(component)) {
+            List<IType> types = this.resolver.resolve(ComponentResolver.Kind.COMPONENT, component);
+            if (!types.isEmpty()) {
+                IType type = types.get(0);
+                ComponentParameters.Parameter parameter = ComponentParameters.find(type, parameterName, this.monitor);
+                result = parameter != null && parameter.defaultPrefix().equalsIgnoreCase("prop");
+            }
+        }
+
+        this.propertyParameters.put(key, result);
+        return result;
     }
 
     /// Names built at runtime (`t:type="${…}"`) can't be checked.

@@ -181,6 +181,18 @@ public final class PropertyPaths {
 
     /// The class type of a field or method, or `null` for primitives, arrays and type variables.
     static IType typeOf(IMember member) throws CoreException {
+        String name = typeName(member);
+        if (name == null) {
+            return null;
+        }
+
+        IType declaring = member.getDeclaringType();
+        return resolve(declaring, name);
+    }
+
+    /// The name of a field's or method's class type without generics, as written in `member`'s
+    /// declaring type; `null` for primitives, arrays and type variables.
+    static String typeName(IMember member) throws CoreException {
         String signature = switch (member) {
             case IField field -> field.getTypeSignature();
             case IMethod method -> method.getReturnType();
@@ -197,8 +209,12 @@ public final class PropertyPaths {
             return null;
         }
 
-        IType declaring = member.getDeclaringType();
-        String name = Signature.toString(erasure);
+        return Signature.toString(erasure);
+    }
+
+    /// The type `name` refers to in `declaring`, or `null`. In sources this goes through the
+    /// imports, which is expensive.
+    static IType resolve(IType declaring, String name) throws CoreException {
         IJavaProject javaProject = declaring.getJavaProject();
         if (declaring.isBinary()) {
             String binaryName = name.replace('$', '.');

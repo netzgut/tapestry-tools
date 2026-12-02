@@ -161,9 +161,7 @@ class TemplateValidatorTest {
         List<TemplateValidator.Problem> problems = validator.validate(template, content);
 
         // ASSERT
-        List<TemplateValidator.Fix> fixes = problems.stream()
-                                                    .map(TemplateValidator.Problem::fix)
-                                                    .toList();
+        List<TemplateValidator.Fix> fixes = problems.stream().map(TemplateValidator.Problem::fix).toList();
         List<TemplateValidator.Fix> expected = Arrays.asList(TemplateValidator.Fix.WRAP_IN_CONTAINER,
                                                              TemplateValidator.Fix.REMOVE_ATTRIBUTE,
                                                              null,
@@ -204,9 +202,7 @@ class TemplateValidatorTest {
         List<TemplateValidator.Problem> problems = validator.validate(template, content);
 
         // ASSERT
-        List<String> messages = problems.stream()
-                                        .map(TemplateValidator.Problem::message)
-                                        .toList();
+        List<String> messages = problems.stream().map(TemplateValidator.Problem::message).toList();
         assertEquals(List.of("Component 'link' requires parameters 'for', 'page'"), messages);
     }
 
@@ -245,9 +241,7 @@ class TemplateValidatorTest {
         List<TemplateValidator.Problem> problems = validator.validate(template, content);
 
         // ASSERT
-        List<String> messages = problems.stream()
-                                        .map(TemplateValidator.Problem::message)
-                                        .toList();
+        List<String> messages = problems.stream().map(TemplateValidator.Problem::message).toList();
         assertEquals(List.of("Component id 'grid' is already used on line 2; Tapestry fails to load the page"),
                      messages);
     }
@@ -265,14 +259,12 @@ class TemplateValidatorTest {
         List<TemplateValidator.Problem> undeclaredProblems = validator.validate(template, undeclared);
 
         // ASSERT
-        List<String> declaredTexts = declaredProblems.stream()
-                                                     .map(problem -> declared.substring(problem.offset(),
-                                                                                        problem.offset()
-                                                                                                         + problem.length()))
-                                                     .toList();
-        List<TemplateValidator.Fix> declaredFixes = declaredProblems.stream()
-                                                                    .map(TemplateValidator.Problem::fix)
-                                                                    .toList();
+        List<String> declaredTexts =
+            declaredProblems.stream()
+                            .map(problem -> declared.substring(problem.offset(), problem.offset() + problem.length()))
+                            .toList();
+        List<TemplateValidator.Fix> declaredFixes =
+            declaredProblems.stream().map(TemplateValidator.Problem::fix).toList();
         assertEquals(List.of("<!--", "<!--"), declaredTexts, "the opener only: a comment can be too long for a marker");
         assertEquals(Arrays.asList(null, TemplateValidator.Fix.WRAP_IN_REMOVE), declaredFixes);
         assertEquals(null, undeclaredProblems.get(0).fix());
@@ -334,10 +326,11 @@ class TemplateValidatorTest {
 
     private static List<String> problems(String body) throws CoreException {
         EnumSet<TemplateValidator.Check> testedAlone = EnumSet.of(TemplateValidator.Check.UNKNOWN_COMPONENT_ID,
-                                                              TemplateValidator.Check.MISSING_PARAMETER,
-                                                              TemplateValidator.Check.DUPLICATE_ID,
-                                                              TemplateValidator.Check.RENDERED_COMMENT,
-                                                              TemplateValidator.Check.ROOT_NOT_CONTAINER);
+                                                                  TemplateValidator.Check.MISSING_PARAMETER,
+                                                                  TemplateValidator.Check.DUPLICATE_ID,
+                                                                  TemplateValidator.Check.RENDERED_COMMENT,
+                                                                  TemplateValidator.Check.ROOT_NOT_CONTAINER,
+                                                                  TemplateValidator.Check.UNKNOWN_PROPERTY);
         EnumSet<TemplateValidator.Check> checks = EnumSet.complementOf(testedAlone);
         return problems(body, checks);
     }
@@ -346,8 +339,8 @@ class TemplateValidatorTest {
         return templateProblems(HEADER + body, checks);
     }
 
-    private static List<String> templateProblems(String content, Set<TemplateValidator.Check> checks)
-        throws CoreException {
+    private static List<String> templateProblems(String content,
+                                                 Set<TemplateValidator.Check> checks) throws CoreException {
         return new TemplateValidator(app.javaProject,
                                      checks,
                                      new NullProgressMonitor()).validate(template, content).stream()

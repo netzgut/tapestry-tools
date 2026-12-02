@@ -85,6 +85,7 @@ Templates get problem markers for:
 *   Optionally, component ids without a field or event handler
 *   Optionally, comments Tapestry sends to the client, with a quick fix that wraps them in `<t:remove>`
 *   Optionally, a root element other than `<t:container>`, with a quick fix that wraps it in one
+*   Optionally, properties and methods in property expressions that their type doesn't have, as Tapestry fails to load the page. It stays silent where it can't be sure: type variables, unresolved types, and templates whose class has subclasses
 
 Templates are checked when saved, and all templates of a project when its classes or catalogs change.
 
