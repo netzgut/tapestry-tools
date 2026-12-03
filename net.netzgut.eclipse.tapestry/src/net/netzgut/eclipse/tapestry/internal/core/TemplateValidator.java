@@ -518,16 +518,15 @@ public final class TemplateValidator {
     }
 
     /// HTML comments Tapestry sends to the client, marked at their `<!--`: a whole comment can be
-    /// too long for a marker attribute. The quick fix needs a declared prefix for Tapestry's
-    /// namespace and a comment inside the root element.
+    /// too long for a marker attribute. The quick fix needs a comment inside the root element and a
+    /// prefix for Tapestry's namespace declared on an enclosing element.
     private static void validateComments(String content, List<Problem> problems) {
-        String prefix = RenderedComments.tapestryPrefix(content);
         for (RenderedComments.Comment comment : RenderedComments.find(content)) {
             String message;
             Fix fix = null;
             if (comment.insideRoot()) {
                 message = "Tapestry sends this comment to the client; inside <t:remove> it stays on the server";
-                if (prefix != null) {
+                if (comment.prefix() != null) {
                     fix = Fix.WRAP_IN_REMOVE;
                 }
             }

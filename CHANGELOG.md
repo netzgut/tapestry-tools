@@ -11,6 +11,7 @@
     It no longer follows the return type of another overload.
     It stays silent for overloads with the same number of parameters.
 *   Expressions inside `<t:remove>` right after an unfinished tag are no longer checked.
+*   The quick fix for rendered comments uses only a Tapestry prefix declared on an enclosing element.
 
 ## 0.2.0 - 2026-12-02
 

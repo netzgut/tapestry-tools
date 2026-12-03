@@ -1,9 +1,9 @@
 package net.netzgut.eclipse.tapestry.internal.core;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.List;
-import java.util.TreeSet;
-import java.util.regex.Pattern;
 
 /// HTML comments that Tapestry sends to the client. Tapestry renders every comment of a template,
 /// before and after the root element too, except those inside `<t:remove>` and those directly inside
@@ -21,9 +21,12 @@ public final class RenderedComments {
     ///
     /// @param insideRoot whether it is inside the root element; only there can it be wrapped, as XML
     ///            allows a single root element
+    /// @param prefix the prefix for Tapestry's namespace that an enclosing element declares, the
+    ///            innermost; `null` if none does
     record Comment(int offset, //
                    int length,
-                   boolean insideRoot) {
+                   boolean insideRoot,
+                   String prefix) {
     }
 
     /// The comments Tapestry renders, in document order.
@@ -31,6 +34,8 @@ public final class RenderedComments {
         TemplateReference.Namespaces namespaces = TemplateReference.Namespaces.of(template);
         List<Comment> comments = new ArrayList<>();
 
+        // Per open element, the prefix for Tapestry's namespace it declares, or "" for none
+        Deque<String> declared = new ArrayDeque<>();
         int depth = 0;
         int removeDepth = 0;
         int extendDepth = -1;
@@ -46,7 +51,8 @@ public final class RenderedComments {
                 int afterComment = end + COMMENT_END.length();
                 boolean directlyInExtend = extendDepth >= 0 && depth == extendDepth;
                 if (removeDepth == 0 && !directlyInExtend && !isConditional(template, start)) {
-                    comments.add(new Comment(start, afterComment - start, depth > 0));
+                    String prefix = declaredPrefix(declared);
+                    comments.add(new Comment(start, afterComment - start, depth > 0, prefix));
                 }
 
                 start = template.indexOf('<', afterComment);
@@ -96,9 +102,12 @@ public final class RenderedComments {
                 }
 
                 depth--;
+                declared.pollFirst();
             }
             else if (!tag.isSelfClosing(template)) {
                 depth++;
+                String declaration = tapestryDeclaration(tag);
+                declared.push(declaration);
                 if (remove) {
                     removeDepth++;
                 }
@@ -114,19 +123,15 @@ public final class RenderedComments {
         return comments;
     }
 
-    /// Wraps the rendered comment starting at `offset` in `<t:remove>`, with the template's prefix
-    /// for Tapestry's namespace; `null` if no such comment starts there any more, it is outside the
-    /// root element, or the template declares no such prefix. A comment on lines of its own keeps
-    /// them and gets the tags on lines of their own, at its indentation; any other is
-    /// wrapped inline.
+    /// Wraps the rendered comment starting at `offset` in `<t:remove>`, with the prefix for
+    /// Tapestry's namespace in its scope; `null` if no such comment starts there any more, it is
+    /// outside the root element, or no enclosing element declares such a prefix. A comment on lines
+    /// of its own keeps them and gets the tags on lines of their own, at its indentation; any other
+    /// is wrapped inline.
     public static TemplateEdit wrap(String template, int offset) {
-        String prefix = tapestryPrefix(template);
-        if (prefix == null) {
-            return null;
-        }
-
         for (Comment comment : find(template)) {
-            if (comment.offset() == offset && comment.insideRoot()) {
+            String prefix = comment.prefix();
+            if (comment.offset() == offset && comment.insideRoot() && prefix != null) {
                 int end = offset + comment.length();
                 String text = template.substring(offset, end);
                 String open = "<" + prefix + ":remove>";
@@ -151,19 +156,29 @@ public final class RenderedComments {
         return null;
     }
 
-    /// The prefix the template declares for Tapestry's namespace, the first by name if several;
-    /// `null` if it declares none.
-    static String tapestryPrefix(String template) {
-        TemplateReference.Namespaces namespaces = TemplateReference.Namespaces.of(template);
-        TreeSet<String> prefixes = new TreeSet<>(namespaces.tapestry());
-        for (String prefix : prefixes) {
-            Pattern declaration = Pattern.compile("xmlns:" + Pattern.quote(prefix) + "\\s*=");
-            if (declaration.matcher(template).find()) {
+    /// The prefix `tag` declares for Tapestry's namespace, the first if several; "" if none.
+    private static String tapestryDeclaration(TemplateReference.Tag tag) {
+        for (TemplateReference.Attribute attribute : tag.attributes()) {
+            String name = attribute.name();
+            String prefix = TemplateReference.prefix(name);
+            String uri = attribute.value();
+            if ("xmlns".equals(prefix) && TemplateReference.isTapestryNamespace(uri)) {
+                return TemplateReference.localName(name);
+            }
+        }
+
+        return "";
+    }
+
+    /// The innermost declared prefix of `declared`, or `null`.
+    private static String declaredPrefix(Deque<String> declared) {
+        for (String prefix : declared) {
+            if (!prefix.isEmpty()) {
                 return prefix;
             }
         }
 
-        return null; // Namespaces assumes t for fragments without declarations
+        return null;
     }
 
     private static boolean isConditional(String template, int start) {

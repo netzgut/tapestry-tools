@@ -113,18 +113,22 @@ class RenderedCommentsTest {
         // ARRANGE
         String declared = "<!-- license --><div xmlns:t=\"" + NAMESPACE + "\"><!-- note --></div>";
         String undeclared = "<div><!-- note --></div>";
+        String declaredElsewhere = "<div><section xmlns:t=\"" + NAMESPACE + "\"><t:if/></section><!-- note --></div>";
         int noComment = declared.indexOf("<div");
         int beforeRoot = declared.indexOf("<!-- license");
         int undeclaredOffset = undeclared.indexOf("<!--");
+        int outOfScopeOffset = declaredElsewhere.indexOf("<!--");
 
         // ACT
         TemplateEdit changed = RenderedComments.wrap(declared, noComment);
         TemplateEdit outsideRoot = RenderedComments.wrap(declared, beforeRoot);
         TemplateEdit withoutPrefix = RenderedComments.wrap(undeclared, undeclaredOffset);
+        TemplateEdit outOfScope = RenderedComments.wrap(declaredElsewhere, outOfScopeOffset);
 
         // ASSERT
         assertNull(changed);
         assertNull(outsideRoot, "a <t:remove> before the root element would be a second root element");
         assertNull(withoutPrefix);
+        assertNull(outOfScope, "the prefix is declared on a sibling element only");
     }
 }
