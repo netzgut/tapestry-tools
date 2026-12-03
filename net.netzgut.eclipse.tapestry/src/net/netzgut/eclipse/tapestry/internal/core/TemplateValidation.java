@@ -144,23 +144,41 @@ public final class TemplateValidation
         String before = TapestryPreferences.severity(key, event.getOldValue());
         String after = TapestryPreferences.severity(key, event.getNewValue());
         SeverityChange change = SeverityChange.of(before, after);
+        if (change == SeverityChange.NONE) {
+            return;
+        }
+
         synchronized (this) {
-            switch (change) {
-                case NONE -> {
-                    return;
-                }
-                case SEVERITY, REMOVE -> {
-                    this.pendingMarkers.add(check);
-                    this.pendingChecks.remove(check);
-                }
-                case VALIDATE -> {
-                    this.pendingChecks.add(check);
-                    this.pendingMarkers.remove(check);
-                }
-            }
+            schedule(change, check, this.pendingChecks, this.pendingMarkers);
         }
 
         this.job.schedule(DELAY_MS);
+    }
+
+    /// Records `change` of `check` in the pending `checks` and `markers`. A check waiting to be
+    /// validated stays so on a new severity, as validation applies the severity of its run.
+    static void schedule(SeverityChange change,
+                         TemplateValidator.Check check,
+                         Set<TemplateValidator.Check> checks,
+                         Set<TemplateValidator.Check> markers) {
+        switch (change) {
+            case NONE -> {
+                // nothing to do
+            }
+            case SEVERITY -> {
+                if (!checks.contains(check)) {
+                    markers.add(check);
+                }
+            }
+            case REMOVE -> {
+                markers.add(check);
+                checks.remove(check);
+            }
+            case VALIDATE -> {
+                checks.add(check);
+                markers.remove(check);
+            }
+        }
     }
 
     @Override
