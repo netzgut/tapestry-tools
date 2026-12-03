@@ -2,6 +2,11 @@
 
 ## 0.2.1 - 2026-12-03
 
+### Added
+
+*   Quick fix that turns an HTML root element with `t:type` into the component's element.
+    `<div t:type="layout/main">` becomes `<t:layout.main>`.
+
 ### Fixed
 
 *   The root element check reports HTML elements only, also those with `t:type` or `t:id`.

@@ -54,8 +54,11 @@ public final class TemplateValidation
     /// Marker attribute naming the [TemplateValidator.Check].
     public static final String CHECK = "check";
 
-    /// Marker attribute naming the [TemplateValidator.Fix], if the problem has a quick fix.
+    /// Marker attribute naming the [TemplateValidator.Fix]es of the problem, separated by
+    /// [#FIX_SEPARATOR], if it has any.
     public static final String FIX = "fix";
+
+    public static final String FIX_SEPARATOR = ",";
 
     /// Marker attribute holding the marked text as validated, so a quick fix can tell whether the
     /// template still has it at the marker's position.
@@ -484,15 +487,24 @@ public final class TemplateValidation
                 attributes.put(IMarker.LINE_NUMBER, lineNumber);
                 attributes.put(CHECK, check);
                 attributes.put(MARKED_TEXT, markedText);
-                TemplateValidator.Fix fix = problem.fix();
-                if (fix != null) {
-                    String fixName = fix.name();
-                    attributes.put(FIX, fixName);
+                if (!problem.fixes().isEmpty()) {
+                    String fixNames = fixNames(problem);
+                    attributes.put(FIX, fixNames);
                 }
 
                 template.createMarker(MARKER, attributes);
             }
         }, markerRule, IWorkspace.AVOID_UPDATE, null);
+    }
+
+    /// The value of [#FIX] for `problem`; empty if it has no fixes.
+    private static String fixNames(TemplateValidator.Problem problem) {
+        List<String> names = new ArrayList<>();
+        for (TemplateValidator.Fix fix : problem.fixes()) {
+            names.add(fix.name());
+        }
+
+        return String.join(FIX_SEPARATOR, names);
     }
 
     private static boolean same(IMarker[] markers,
@@ -505,11 +517,7 @@ public final class TemplateValidation
 
         Set<List<Object>> expected = new HashSet<>();
         for (TemplateValidator.Problem problem : problems) {
-            String fix = "";
-            if (problem.fix() != null) {
-                fix = problem.fix().name();
-            }
-
+            String fix = fixNames(problem);
             String message = problem.message();
             Integer severity = severities.get(problem.check());
             int offset = problem.offset();

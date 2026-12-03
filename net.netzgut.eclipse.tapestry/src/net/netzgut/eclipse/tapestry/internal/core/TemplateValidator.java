@@ -76,18 +76,41 @@ public final class TemplateValidator {
         REMOVE_ATTRIBUTE,
         WRAP_IN_CONTAINER,
         ADD_MESSAGE,
-        WRAP_IN_REMOVE
+        WRAP_IN_REMOVE,
+        CONVERT_TO_ELEMENT
     }
 
-    /// @param fix the quick fix, or `null` for none
+    /// @param fixes the quick fixes, the first the main one
     public record Problem(Check check, //
                           String message,
                           int offset,
                           int length,
-                          Fix fix) {
+                          List<Fix> fixes) {
 
         public Problem(Check check, String message, int offset, int length) {
-            this(check, message, offset, length, null);
+            this(check, message, offset, length, List.of());
+        }
+
+        /// @param fix the quick fix, or `null` for none
+        public Problem(Check check, String message, int offset, int length, Fix fix) {
+            this(check, message, offset, length, listOf(fix));
+        }
+
+        /// The main quick fix, or `null` for none.
+        public Fix fix() {
+            if (this.fixes.isEmpty()) {
+                return null;
+            }
+
+            return this.fixes.get(0);
+        }
+
+        private static List<Fix> listOf(Fix fix) {
+            if (fix == null) {
+                return List.of();
+            }
+
+            return List.of(fix);
         }
     }
 
@@ -540,7 +563,8 @@ public final class TemplateValidator {
     }
 
     /// An HTML root element, if [RootContainer#wrap(String)] can fix it: an unfinished template
-    /// gets no marker whose quick fix would do nothing.
+    /// gets no marker whose quick fix would do nothing. A root with `t:type` can also become the
+    /// component element itself.
     private static void validateRoot(String content, List<Problem> problems) {
         TemplateReference.Tag root = RootContainer.uncontainedRoot(content);
         if (root == null || RootContainer.wrap(content) == null) {
@@ -550,11 +574,17 @@ public final class TemplateValidator {
         String name = root.name();
         int nameOffset = root.nameOffset();
         int nameLength = name.length();
+        List<Fix> fixes = new ArrayList<>();
+        fixes.add(Fix.WRAP_IN_CONTAINER);
+        if (RootContainer.toComponentElement(content) != null) {
+            fixes.add(Fix.CONVERT_TO_ELEMENT);
+        }
+
         problems.add(new Problem(Check.ROOT_NOT_CONTAINER,
                                  "Root element <" + name + "> is not wrapped in a <t:container>",
                                  nameOffset,
                                  nameLength,
-                                 Fix.WRAP_IN_CONTAINER));
+                                 List.copyOf(fixes)));
     }
 
     private void validateMessages(IFile template, String content, List<Problem> problems) throws CoreException {

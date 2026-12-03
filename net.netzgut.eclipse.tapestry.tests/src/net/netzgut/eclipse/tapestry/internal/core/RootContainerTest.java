@@ -55,6 +55,62 @@ class RootContainerTest {
     }
 
     @Test
+    void turnsTypedRootIntoComponentElement() {
+        // ARRANGE
+        String template = """
+            <div
+                xmlns:t="http://tapestry.apache.org/schema/tapestry_5_1_0.xsd"
+                xmlns:p="tapestry:parameter"
+                t:type="backend/admin2/adminlayout2" class="page">
+                <p>x</p>
+            </div >
+            """;
+
+        // ACT
+        TemplateEdit edit = RootContainer.toComponentElement(template);
+
+        // ASSERT
+        String converted = edit.applyTo(template);
+        assertEquals("""
+            <t:backend.admin2.adminlayout2
+                xmlns:t="http://tapestry.apache.org/schema/tapestry_5_1_0.xsd"
+                xmlns:p="tapestry:parameter" class="page">
+                <p>x</p>
+            </t:backend.admin2.adminlayout2>
+            """, converted);
+    }
+
+    @Test
+    void turnsSelfClosingTypedRootIntoComponentElement() {
+        // ARRANGE
+        String template = "<div tap:type=\"layout\" xmlns:tap=\"http://tapestry.apache.org/schema/tapestry_5_4.xsd\"/>";
+
+        // ACT
+        TemplateEdit edit = RootContainer.toComponentElement(template);
+
+        // ASSERT
+        String converted = edit.applyTo(template);
+        assertEquals("<tap:layout xmlns:tap=\"http://tapestry.apache.org/schema/tapestry_5_4.xsd\"/>", converted);
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+        strings = { //
+                    "<div xmlns:t=\"http://tapestry.apache.org/schema/tapestry_5_4.xsd\" t:id=\"layout\"/>",
+                    "<div xmlns:t=\"http://tapestry.apache.org/schema/tapestry_5_4.xsd\" class=\"a\"/>",
+                    "<div xmlns:t=\"http://tapestry.apache.org/schema/tapestry_5_4.xsd\" t:type=\"\"/>",
+                    "<div xmlns:t=\"http://tapestry.apache.org/schema/tapestry_5_4.xsd\" t:type=\"${type}\"/>",
+                    "<t:layout xmlns:t=\"http://tapestry.apache.org/schema/tapestry_5_4.xsd\" t:type=\"other\"/>",
+                    "<div xmlns:t=\"http://tapestry.apache.org/schema/tapestry_5_4.xsd\" t:type=\"layout\"><p>unfinished" })
+    void turnsOnlyFinishedRootsWithTypeIntoComponentElements(String template) {
+        // ACT
+        TemplateEdit edit = RootContainer.toComponentElement(template);
+
+        // ASSERT
+        assertNull(edit);
+    }
+
+    @Test
     void keepsDeclarationsOnTheirOwnLines() {
         // ARRANGE
         String template = """

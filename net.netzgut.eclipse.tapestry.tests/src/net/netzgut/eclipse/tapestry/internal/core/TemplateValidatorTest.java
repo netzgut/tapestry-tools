@@ -328,6 +328,11 @@ class TemplateValidatorTest {
         assertEquals(List.of(), reportedForComponent);
         assertEquals(List.of("ROOT_NOT_CONTAINER div"), reportedForTypedElement);
         assertEquals(List.of("ROOT_NOT_CONTAINER div"), reportedForIdElement);
+        List<TemplateValidator.Problem> typedProblems = validateTemplate(typedElement, withRootCheck);
+        List<TemplateValidator.Problem> idProblems = validateTemplate(idElement, withRootCheck);
+        assertEquals(List.of(TemplateValidator.Fix.WRAP_IN_CONTAINER, TemplateValidator.Fix.CONVERT_TO_ELEMENT),
+                     typedProblems.get(0).fixes());
+        assertEquals(List.of(TemplateValidator.Fix.WRAP_IN_CONTAINER), idProblems.get(0).fixes());
         assertEquals(List.of(), reportedForContainer);
         assertEquals(List.of(), reportedForUnfinished);
         assertEquals(List.of(), reportedForUnfinishedRoot);
@@ -346,6 +351,12 @@ class TemplateValidatorTest {
 
     private static List<String> problems(String body, Set<TemplateValidator.Check> checks) throws CoreException {
         return templateProblems(HEADER + body, checks);
+    }
+
+    private static List<TemplateValidator.Problem> validateTemplate(String content,
+                                                                    Set<TemplateValidator.Check> checks) throws CoreException {
+        TemplateValidator validator = new TemplateValidator(app.javaProject, checks, new NullProgressMonitor());
+        return validator.validate(template, content);
     }
 
     private static List<String> templateProblems(String content,

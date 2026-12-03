@@ -40,9 +40,10 @@ import net.netzgut.eclipse.tapestry.internal.core.TemplateLocator;
 import net.netzgut.eclipse.tapestry.internal.core.TemplateValidation;
 import net.netzgut.eclipse.tapestry.internal.core.TemplateValidator;
 
-/// The quick fix of a template problem, named by the marker's [TemplateValidation#FIX] attribute:
-/// remove an attribute Tapestry ignores, wrap the root element in a `<t:container>`, add a missing
-/// message key to the catalog of the template's class, or wrap a comment in `<t:remove>`.
+/// A quick fix of a template problem, named by the marker's [TemplateValidation#FIX] attribute:
+/// remove an attribute Tapestry ignores, wrap the root element in a `<t:container>` or turn it into
+/// the element of its component, add a missing message key to the catalog of the template's class,
+/// or wrap a comment in `<t:remove>`.
 ///
 /// Edits go through the file buffer, so an open editor shows them; a file without unsaved changes is
 /// saved right away. Several fixes in one template are applied from the end backwards, so the
@@ -54,17 +55,18 @@ public final class TemplateFixResolution extends WorkbenchMarkerResolution {
 
         @Override
         public boolean hasResolutions(IMarker marker) {
-            return fix(marker) != null;
+            List<TemplateValidator.Fix> fixes = fixes(marker);
+            return !fixes.isEmpty();
         }
 
         @Override
         public IMarkerResolution[] getResolutions(IMarker marker) {
-            TemplateValidator.Fix fix = fix(marker);
-            if (fix == null) {
-                return new IMarkerResolution[0];
+            List<IMarkerResolution> resolutions = new ArrayList<>();
+            for (TemplateValidator.Fix fix : fixes(marker)) {
+                resolutions.add(new TemplateFixResolution(marker, fix));
             }
 
-            return new IMarkerResolution[] { new TemplateFixResolution(marker, fix) };
+            return resolutions.toArray(IMarkerResolution[]::new);
         }
     }
 
@@ -83,6 +85,7 @@ public final class TemplateFixResolution extends WorkbenchMarkerResolution {
             case WRAP_IN_CONTAINER -> "Wrap root element in <t:container>";
             case ADD_MESSAGE -> "Add the missing key to the catalog";
             case WRAP_IN_REMOVE -> "Wrap comment in <t:remove>";
+            case CONVERT_TO_ELEMENT -> "Turn root element into the component's element";
         };
     }
 
@@ -97,6 +100,9 @@ public final class TemplateFixResolution extends WorkbenchMarkerResolution {
                                 + "creating the catalog if needed, and opens the catalog to fill in the text.";
             case WRAP_IN_REMOVE -> "Tapestry drops the content of <t:remove> while parsing the template, so the "
                                    + "comment no longer reaches the client.";
+            case CONVERT_TO_ELEMENT -> "Replaces the HTML element and its t:type with an element named after the "
+                                       + "component type, e.g. <div t:type=\"layout/main\"> with <t:layout.main>. "
+                                       + "Tapestry renders the same.";
         };
     }
 
@@ -110,7 +116,8 @@ public final class TemplateFixResolution extends WorkbenchMarkerResolution {
     public IMarker[] findOtherMarkers(IMarker[] markers) {
         List<IMarker> others = new ArrayList<>();
         for (IMarker other : markers) {
-            if (!other.equals(this.marker) && fix(other) == this.fix) {
+            List<TemplateValidator.Fix> otherFixes = fixes(other);
+            if (!other.equals(this.marker) && otherFixes.contains(this.fix)) {
                 others.add(other);
             }
         }
@@ -307,26 +314,31 @@ public final class TemplateFixResolution extends WorkbenchMarkerResolution {
                 int start = problem.getAttribute(IMarker.CHAR_START, -1);
                 yield RenderedComments.wrap(content, start);
             }
+            case CONVERT_TO_ELEMENT -> RootContainer.toComponentElement(content);
         };
     }
 
-    private static TemplateValidator.Fix fix(IMarker marker) {
+    /// The fixes `marker` names; empty for other markers.
+    private static List<TemplateValidator.Fix> fixes(IMarker marker) {
+        List<TemplateValidator.Fix> fixes = new ArrayList<>();
         try {
             if (!TemplateValidation.MARKER.equals(marker.getType())) {
-                return null;
+                return fixes;
             }
-
-            String name = marker.getAttribute(TemplateValidation.FIX, "");
-            for (TemplateValidator.Fix fix : TemplateValidator.Fix.values()) {
-                if (fix.name().equals(name)) {
-                    return fix;
-                }
-            }
-
-            return null;
         }
         catch (CoreException _) {
-            return null;
+            return fixes;
         }
+
+        String names = marker.getAttribute(TemplateValidation.FIX, "");
+        for (String name : names.split(TemplateValidation.FIX_SEPARATOR)) {
+            for (TemplateValidator.Fix fix : TemplateValidator.Fix.values()) {
+                if (fix.name().equals(name)) {
+                    fixes.add(fix);
+                }
+            }
+        }
+
+        return fixes;
     }
 }

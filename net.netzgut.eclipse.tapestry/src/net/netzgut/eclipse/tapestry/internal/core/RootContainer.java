@@ -5,7 +5,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 
-/// The root element of a template, and wrapping it in a `<t:container>`.
+/// The root element of a template, and wrapping it in a `<t:container>` or turning it into the
+/// element of its component.
 ///
 /// Only an HTML root counts, also one that is a component through `t:type` or `t:id`. Elements in
 /// the Tapestry or a library namespace are left alone: `<t:container>`, `<t:extend>` and components.
@@ -27,6 +28,7 @@ public final class RootContainer {
     private static final String DEFAULT_PREFIX       = "t";
     private static final String DEFAULT_INDENT       = "    ";
     private static final String XMLNS_PREFIX         = "xmlns:";
+    private static final String TYPE_ATTRIBUTE       = "type";
     private static final String COMMENT_START        = "<!--";
     private static final String COMMENT_END          = "-->";
     private static final String CDATA_START          = "<![CDATA[";
@@ -140,6 +142,82 @@ public final class RootContainer {
         appendIndented(text, template, copied, end, indent, verbatim);
         text.append(lineSeparator).append(baseIndent).append("</").append(prefix).append(":container>");
         return new TemplateEdit(start, end - start, text.toString());
+    }
+
+    /// The edit that turns an HTML root element with `t:type` into the element of its component:
+    /// `<div t:type="layout/main" class="a">` becomes `<t:layout.main class="a">`, with Tapestry
+    /// rendering the same. `null` if the root has no plain component type, or is unfinished.
+    public static TemplateEdit toComponentElement(String template) {
+        TemplateReference.Tag root = uncontainedRoot(template);
+        if (root == null || !isComplete(template, root)) {
+            return null;
+        }
+
+        TemplateReference.Namespaces namespaces = TemplateReference.Namespaces.of(template);
+        TemplateReference.Attribute type = null;
+        for (TemplateReference.Attribute attribute : root.attributes()) {
+            String attributeName = attribute.name();
+            String attributePrefix = TemplateReference.prefix(attributeName);
+            String localName = TemplateReference.localName(attributeName);
+            if (namespaces.isTapestry(attributePrefix) && localName.equalsIgnoreCase(TYPE_ATTRIBUTE)) {
+                type = attribute;
+            }
+        }
+
+        if (type == null || !isComponentType(type.value())) {
+            return null;
+        }
+
+        String typeName = type.name();
+        String prefix = TemplateReference.prefix(typeName);
+        String componentType = type.value();
+        String elementName = prefix + ":" + componentType.replace('/', '.');
+
+        int start = root.nameOffset() - 1;
+        String rootName = root.name();
+        int nameEnd = root.nameOffset() + rootName.length();
+        int startTagEnd = root.end();
+        int typeNameOffset = type.nameOffset();
+        int typeStart = Strings.whitespaceStart(template, typeNameOffset);
+        int typeEnd = type.valueOffset() + componentType.length() + 1; // closing quote
+
+        StringBuilder text = new StringBuilder();
+        text.append('<').append(elementName);
+        text.append(template, nameEnd, typeStart);
+        text.append(template, typeEnd, startTagEnd + 1);
+        int end;
+        if (isSelfClosing(template, root)) {
+            end = startTagEnd + 1;
+        }
+        else {
+            int endTag = matchingEndTag(template, startTagEnd);
+            if (endTag < 0) {
+                return null;
+            }
+
+            TemplateReference.Tag rootEndTag = TemplateReference.Tag.parse(template, endTag);
+            end = rootEndTag.end() + 1;
+            text.append(template, startTagEnd + 1, endTag);
+            text.append("</").append(elementName).append('>');
+        }
+
+        return new TemplateEdit(start, end - start, text.toString());
+    }
+
+    /// Whether `type` is a component type an element name can carry: names separated by `/`.
+    private static boolean isComponentType(String type) {
+        if (type.isEmpty() || type.startsWith("/") || type.endsWith("/") || type.contains("//")) {
+            return false;
+        }
+
+        for (int i = 0; i < type.length(); i++) {
+            char c = type.charAt(i);
+            if (c != '/' && !Character.isJavaIdentifierPart(c)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /// The `<` of the first element, after the prolog and comments, or -1.
