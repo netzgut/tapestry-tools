@@ -22,6 +22,7 @@ class TemplateExpressionsTest {
         ${message:title} ${literal:x} ${custom:y}                        |
         <!-- ${old} --><t:remove>${gone}<p>${gone}</p></t:remove>${kept} | kept
         <t:remove/>${kept}                                               | kept
+        <div class="a"<t:remove>${gone}</t:remove>${kept}                | kept
         <![CDATA[ ${raw} ]]><?pi ${pi} ?>${kept}                         | kept
         <p title="${a} and ${b}">${'}'} ${ {'k': v} }</p>                | a, b, '}', {'k': v}
         ${a ${b}                                                         | b

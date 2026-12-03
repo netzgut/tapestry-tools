@@ -116,7 +116,16 @@ public final class TemplateExpressions {
                 }
             }
 
-            textStart = Math.min(tag.end() + 1, template.length());
+            // An unfinished tag ends at the next tag's <, which must not be skipped
+            int tagEnd = tag.end();
+            boolean complete = tagEnd < template.length() && template.charAt(tagEnd) == '>';
+            if (complete) {
+                textStart = tagEnd + 1;
+            }
+            else {
+                textStart = tagEnd;
+            }
+
             start = template.indexOf('<', textStart);
         }
 
