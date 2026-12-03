@@ -7,6 +7,9 @@
 *   The root element check reports HTML elements only, also those with `t:type` or `t:id`.
     A component element in the Tapestry or a library namespace, as `<t:layout>`, is fine as root.
 *   A check turned on and then changed to another severity right away now validates all templates.
+*   The property check matches a method call by name and number of arguments, like Tapestry.
+    It no longer follows the return type of another overload.
+    It stays silent for overloads with the same number of parameters.
 
 ## 0.2.0 - 2026-12-02
 

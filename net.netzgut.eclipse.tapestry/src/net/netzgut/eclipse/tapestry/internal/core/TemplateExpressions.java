@@ -28,7 +28,8 @@ public final class TemplateExpressions {
     /// A segment of a dereference chain: `name` in `user.name`, `format` in `format(date)`.
     ///
     /// @param call whether it is a method call with parentheses
-    public record Segment(String name, int offset, boolean call) {
+    /// @param arguments the number of arguments of a call; 0 otherwise
+    public record Segment(String name, int offset, boolean call, int arguments) {
     }
 
     private static final Pattern     BINDING_PREFIX = Pattern.compile("([a-zA-Z][\\w-]*):");
@@ -174,17 +175,19 @@ public final class TemplateExpressions {
             int nameOffset = base + i;
             i = nameEnd;
             boolean call = i < to && text.charAt(i) == '(';
+            int arguments = 0;
             if (call) {
                 int close = closingParenthesis(text, i, to);
                 if (close < 0) {
                     return -1;
                 }
 
+                arguments = arguments(text, i + 1, close);
                 chains(text, i + 1, close, base, chains);
                 i = close + 1;
             }
 
-            Segment segment = new Segment(name, nameOffset, call);
+            Segment segment = new Segment(name, nameOffset, call, arguments);
             segments.add(segment);
 
             int next = i;
@@ -233,6 +236,39 @@ public final class TemplateExpressions {
         }
 
         return i;
+    }
+
+    /// The number of arguments between `from` and `to`: the commas outside of strings, lists, maps
+    /// and nested calls, plus one; 0 if there is only whitespace.
+    private static int arguments(String text, int from, int to) {
+        String content = text.substring(from, to);
+        if (content.isBlank()) {
+            return 0;
+        }
+
+        int arguments = 1;
+        int depth = 0;
+        boolean inString = false;
+        for (int i = from; i < to; i++) {
+            char c = text.charAt(i);
+            if (c == QUOTE) {
+                inString = !inString;
+            }
+            else if (inString) {
+                continue;
+            }
+            else if (c == '(' || c == '[' || c == '{') {
+                depth++;
+            }
+            else if (c == ')' || c == ']' || c == '}') {
+                depth--;
+            }
+            else if (c == ',' && depth == 0) {
+                arguments++;
+            }
+        }
+
+        return arguments;
     }
 
     /// The `)` matching the `(` at `open`, ignoring those in strings; -1 if there is none.

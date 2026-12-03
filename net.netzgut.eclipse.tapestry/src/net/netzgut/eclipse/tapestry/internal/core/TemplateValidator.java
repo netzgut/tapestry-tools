@@ -756,6 +756,15 @@ public final class TemplateValidator {
         if (failure.method()) {
             message = "'" + name + "' is a method of " + typeName + "; Tapestry calls it only as " + name + "()";
         }
+        else if (failure.otherArguments()) {
+            String arguments = segment.arguments() + " arguments";
+            if (segment.arguments() == 1) {
+                arguments = "1 argument";
+            }
+
+            message =
+                typeName + " has no method '" + name + "()' with " + arguments + "; Tapestry fails to load the page";
+        }
         else if (segment.call()) {
             message = typeName + " has no method '" + name + "()'; Tapestry fails to load the page";
         }

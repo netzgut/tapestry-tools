@@ -73,9 +73,11 @@ class TemplateExpressionsTest {
         !user.active                         | user.active
         1..10                                |
         1.5                                  |
-        items.size()                         | items.size()
-        format(user.name, 'a.b(c)', 1.5)     | user.name; format()
-        foo.bar(baz(qux)).x                  | qux; baz(); foo.bar().x
+        items.size()                         | items.size(0)
+        items.size( )                        | items.size(0)
+        format(user.name, 'a.b(c)', 1.5)     | user.name; format(3)
+        `f('a,b', [1, 2], {'k': 1, 'j': 2})` | f(3)
+        foo.bar(baz(qux)).x                  | qux; baz(1); foo.bar(1).x
         [a, b.c]                             | a; b.c
         {'k': v.w}                           | v.w
         from..to                             | from; to
@@ -95,7 +97,7 @@ class TemplateExpressionsTest {
             for (TemplateExpressions.Segment segment : chain) {
                 String call = "";
                 if (segment.call()) {
-                    call = "()";
+                    call = "(" + segment.arguments() + ")";
                 }
 
                 segments.add(segment.name() + call);

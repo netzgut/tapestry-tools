@@ -2,9 +2,11 @@ package net.netzgut.eclipse.tapestry.internal.core;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 import org.eclipse.core.runtime.CoreException;
 import org.eclipse.core.runtime.IProgressMonitor;
@@ -19,12 +21,13 @@ import org.eclipse.jdt.core.Signature;
 /// Follows the dereference chains of property expressions through Java types, like Tapestry's
 /// `PropertyConduitSource`, to find a segment Tapestry can't resolve. A segment without parentheses
 /// is a JavaBeans property or a public field; one with parentheses is a public method of the type or
-/// of `Object`. Names are case-insensitive.
+/// of `Object` with as many parameters as it has arguments. Names are case-insensitive.
 ///
 /// It errs on the side of silence: any field counts, whatever its visibility (`@Property` and Lombok
 /// generate getters the Java model may not see), as does any getter or method. A chain stops without
 /// a finding where a type can't be determined: type variables, primitives, arrays, unresolved types,
-/// and types with a supertype that can't be resolved.
+/// types with a supertype that can't be resolved, and overloads with as many parameters as the call
+/// has arguments.
 ///
 /// Results are cached per instance, so an instance serves one validation run.
 final class PropertyChecker {
@@ -32,12 +35,20 @@ final class PropertyChecker {
     /// A segment Tapestry can't resolve on `type`.
     ///
     /// @param method true if it is a method without parentheses, which Tapestry doesn't call
-    record Failure(TemplateExpressions.Segment segment, IType type, boolean method) {
+    /// @param otherArguments true if it is a call of a method that takes another number of arguments
+    record Failure(TemplateExpressions.Segment segment, IType type, boolean method, boolean otherArguments) {
     }
 
-    /// The members of a type and its supertypes that expressions can use, by lower-cased name,
-    /// subclasses first.
-    private record Members(Map<String, IMember> properties, Map<String, IMember> methods) {
+    /// The members of a type and its supertypes that expressions can use, subclasses first.
+    ///
+    /// @param properties by lower-cased name
+    /// @param methods by lower-cased name and number of parameters, see [#methodKey(String, int)]
+    /// @param methodNames lower-cased
+    /// @param overloads keys of `methods` with several overloads, whose return type is unknown
+    private record Members(Map<String, IMember> properties,
+                           Map<String, IMember> methods,
+                           Set<String> methodNames,
+                           Set<String> overloads) {
     }
 
     /// A type name as written in `declaring`.
@@ -70,15 +81,22 @@ final class PropertyChecker {
             String key = segment.name().toLowerCase(Locale.ROOT);
             IMember member;
             if (segment.call()) {
-                member = typeMembers.methods().get(key);
+                String methodKey = methodKey(key, segment.arguments());
+                if (typeMembers.overloads().contains(methodKey)) {
+                    return null;
+                }
+
+                member = typeMembers.methods().get(methodKey);
             }
             else {
                 member = typeMembers.properties().get(key);
             }
 
             if (member == null) {
-                boolean method = !segment.call() && typeMembers.methods().containsKey(key);
-                return new Failure(segment, type, method);
+                boolean named = typeMembers.methodNames().contains(key);
+                boolean method = !segment.call() && named;
+                boolean otherArguments = segment.call() && named;
+                return new Failure(segment, type, method, otherArguments);
             }
 
             type = typeOf(member);
@@ -162,6 +180,8 @@ final class PropertyChecker {
 
         Map<String, IMember> properties = new HashMap<>();
         Map<String, IMember> methods = new HashMap<>();
+        Set<String> methodNames = new HashSet<>();
+        Set<String> overloads = new HashSet<>();
         for (IType current : types) {
             for (IMethod method : current.getMethods()) {
                 if (method.isConstructor()) {
@@ -170,7 +190,14 @@ final class PropertyChecker {
 
                 String name = method.getElementName();
                 String lowerCaseName = name.toLowerCase(Locale.ROOT);
-                methods.putIfAbsent(lowerCaseName, method);
+                methodNames.add(lowerCaseName);
+                int parameters = method.getNumberOfParameters();
+                String methodKey = methodKey(lowerCaseName, parameters);
+                IMember known = methods.putIfAbsent(methodKey, method);
+                if (known instanceof IMethod knownMethod && !sameParameters(knownMethod, method)) {
+                    overloads.add(methodKey);
+                }
+
                 String property = propertyName(method);
                 if (property != null) {
                     String key = property.toLowerCase(Locale.ROOT);
@@ -189,12 +216,42 @@ final class PropertyChecker {
                 for (IField component : current.getRecordComponents()) {
                     String key = component.getElementName().toLowerCase(Locale.ROOT);
                     properties.putIfAbsent(key, component);
-                    methods.putIfAbsent(key, component);
+                    String methodKey = methodKey(key, 0);
+                    methods.putIfAbsent(methodKey, component);
+                    methodNames.add(key);
                 }
             }
         }
 
-        return new Members(properties, methods);
+        return new Members(properties, methods, methodNames, overloads);
+    }
+
+    /// The key of a method in [Members#methods()].
+    private static String methodKey(String lowerCaseName, int parameters) {
+        return lowerCaseName + "/" + parameters;
+    }
+
+    /// Whether `a` and `b` take the same parameter types, by simple name: an override rather than
+    /// an overload. Sources and class files spell types differently, so qualified names
+    /// don't compare.
+    private static boolean sameParameters(IMethod a, IMethod b) {
+        String[] aTypes = a.getParameterTypes();
+        String[] bTypes = b.getParameterTypes();
+        for (int i = 0; i < aTypes.length; i++) {
+            String aName = simpleErasure(aTypes[i]);
+            String bName = simpleErasure(bTypes[i]);
+            if (!aName.equals(bName)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static String simpleErasure(String signature) {
+        String erasure = Signature.getTypeErasure(signature);
+        String readable = Signature.toString(erasure);
+        return Signature.getSimpleName(readable);
     }
 
     /// Whether the hierarchy has all direct supertypes of `type`.

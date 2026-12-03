@@ -35,6 +35,10 @@ class PropertyValidationTest {
                 public boolean isActive() { return true; }
                 public List<String> getTags() { return null; }
                 public String format(String pattern) { return pattern; }
+                public String nick(int length) { return null; }
+                public Address nick() { return null; }
+                public String pick(String key) { return key; }
+                public Address pick(int index) { return null; }
             }
             """);
         app.file("src/main/java/com/example/app/model/Address.java", """
@@ -93,6 +97,7 @@ class PropertyValidationTest {
             ${user.address.city} ${user.address.city()} ${user.address.label()} ${user.address.label}
             ${user.tags.size()} ${user.tags.size} ${user.class.simpleName} ${user.toString()}
             ${user.format('x')} ${user.fromat('x')} ${user.format(usr)}
+            ${user.nick().city} ${user.nick(3).length()} ${user.format()} ${user.pick(1).whatever}
             ${anything.whatever}
             <t:show test="user.actve" label="no.expression" p:test="user.active"/>
             <t:show label="prop:usr"/>
@@ -102,7 +107,8 @@ class PropertyValidationTest {
         List<String> reported = problems("Profile", body);
 
         // ASSERT
-        assertEquals(List.of("nmae", "usr", "label", "size", "fromat", "usr", "whatever", "actve", "usr"), reported);
+        assertEquals(List.of("nmae", "usr", "label", "size", "fromat", "usr", "format", "whatever", "actve", "usr"),
+                     reported);
     }
 
     @Test
@@ -134,7 +140,7 @@ class PropertyValidationTest {
     @Test
     void namesTypeAndKindOfTheFailure() throws CoreException {
         // ARRANGE
-        String body = "${user.nmae} ${user.address.label} ${user.fromat('x')}";
+        String body = "${user.nmae} ${user.address.label} ${user.fromat('x')} ${user.format()}";
 
         // ACT
         List<TemplateValidator.Problem> problems = validate("Profile", body);
@@ -143,7 +149,8 @@ class PropertyValidationTest {
         List<String> messages = problems.stream().map(TemplateValidator.Problem::message).toList();
         assertEquals(List.of("User has no property 'nmae'; Tapestry fails to load the page",
                              "'label' is a method of Address; Tapestry calls it only as label()",
-                             "User has no method 'fromat()'; Tapestry fails to load the page"),
+                             "User has no method 'fromat()'; Tapestry fails to load the page",
+                             "User has no method 'format()' with 0 arguments; Tapestry fails to load the page"),
                      messages);
     }
 
