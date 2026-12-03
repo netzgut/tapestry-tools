@@ -540,8 +540,8 @@ public final class TemplateValidator {
         }
     }
 
-    /// A root element other than `<t:container>`, if [RootContainer#wrap(String)] can fix it: an
-    /// unfinished template gets no marker whose quick fix would do nothing.
+    /// An HTML root element, if [RootContainer#wrap(String)] can fix it: an unfinished template
+    /// gets no marker whose quick fix would do nothing.
     private static void validateRoot(String content, List<Problem> problems) {
         TemplateReference.Tag root = RootContainer.uncontainedRoot(content);
         if (root == null || RootContainer.wrap(content) == null) {

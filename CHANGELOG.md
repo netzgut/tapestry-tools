@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.1 - 2026-12-03
+
+### Fixed
+
+*   The root element check reports HTML elements only, also those with `t:type` or `t:id`.
+    A component element in the Tapestry or a library namespace, as `<t:layout>`, is fine as root.
+
 ## 0.2.0 - 2026-12-02
 
 ### Added

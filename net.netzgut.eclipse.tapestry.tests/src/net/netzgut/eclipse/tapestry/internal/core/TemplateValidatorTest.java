@@ -300,9 +300,12 @@ class TemplateValidatorTest {
     }
 
     @Test
-    void reportsRootOtherThanContainerOnlyWhenAsked() throws CoreException {
+    void reportsHtmlRootsOnlyWhenAsked() throws CoreException {
         // ARRANGE
-        String div = "<div xmlns:t=\"http://tapestry.apache.org/schema/tapestry_5_4.xsd\" t:type=\"table\"/>";
+        String div = "<div xmlns:t=\"http://tapestry.apache.org/schema/tapestry_5_4.xsd\" class=\"table\"/>";
+        String component = "<t:layout xmlns:t=\"http://tapestry.apache.org/schema/tapestry_5_4.xsd\"><div/></t:layout>";
+        String typedElement = "<div xmlns:t=\"http://tapestry.apache.org/schema/tapestry_5_4.xsd\" t:type=\"table\"/>";
+        String idElement = "<div xmlns:t=\"http://tapestry.apache.org/schema/tapestry_5_4.xsd\" t:id=\"table\"/>";
         String container = "<t:container xmlns:t=\"http://tapestry.apache.org/schema/tapestry_5_4.xsd\"/>";
         String unfinished = "<div><p>unfinished";
         String unfinishedRoot = "<div class=\"a\"\n<p>x</p>";
@@ -312,6 +315,9 @@ class TemplateValidatorTest {
         // ACT
         List<String> reportedWithoutRootCheck = templateProblems(div, withoutRootCheck);
         List<String> reportedWithRootCheck = templateProblems(div, withRootCheck);
+        List<String> reportedForComponent = templateProblems(component, withRootCheck);
+        List<String> reportedForTypedElement = templateProblems(typedElement, withRootCheck);
+        List<String> reportedForIdElement = templateProblems(idElement, withRootCheck);
         List<String> reportedForContainer = templateProblems(container, withRootCheck);
         List<String> reportedForUnfinished = templateProblems(unfinished, withRootCheck);
         List<String> reportedForUnfinishedRoot = templateProblems(unfinishedRoot, withRootCheck);
@@ -319,6 +325,9 @@ class TemplateValidatorTest {
         // ASSERT
         assertEquals(List.of(), reportedWithoutRootCheck);
         assertEquals(List.of("ROOT_NOT_CONTAINER div"), reportedWithRootCheck);
+        assertEquals(List.of(), reportedForComponent);
+        assertEquals(List.of("ROOT_NOT_CONTAINER div"), reportedForTypedElement);
+        assertEquals(List.of("ROOT_NOT_CONTAINER div"), reportedForIdElement);
         assertEquals(List.of(), reportedForContainer);
         assertEquals(List.of(), reportedForUnfinished);
         assertEquals(List.of(), reportedForUnfinishedRoot);

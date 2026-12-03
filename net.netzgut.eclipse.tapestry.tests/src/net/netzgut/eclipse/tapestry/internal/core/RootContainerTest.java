@@ -10,11 +10,11 @@ import org.junit.jupiter.params.provider.ValueSource;
 class RootContainerTest {
 
     @Test
-    void wrapsComponentRootAndKeepsItsAttributes() {
+    void wrapsHtmlRootAndKeepsItsAttributes() {
         // ARRANGE
         String template =
             """
-                <div class="row" xmlns:t="http://tapestry.apache.org/schema/tapestry_5_1_0.xsd" xmlns:p="tapestry:parameter" t:type="layout">
+                <div class="row" xmlns:t="http://tapestry.apache.org/schema/tapestry_5_1_0.xsd" xmlns:p="tapestry:parameter" id="row">
 
                     <form t:type="form">
                     </form>
@@ -27,11 +27,29 @@ class RootContainerTest {
         // ASSERT
         assertEquals("""
             <t:container xmlns:t="http://tapestry.apache.org/schema/tapestry_5_1_0.xsd" xmlns:p="tapestry:parameter">
-                <div class="row" t:type="layout">
+                <div class="row" id="row">
 
                     <form t:type="form">
                     </form>
                 </div>
+            </t:container>
+            """, wrapped);
+    }
+
+    @Test
+    void wrapsHtmlRootThatIsAComponent() {
+        // ARRANGE
+        String template = """
+            <div xmlns:t="http://tapestry.apache.org/schema/tapestry_5_4.xsd" t:type="layout"><p/></div>
+            """;
+
+        // ACT
+        String wrapped = wrap(template);
+
+        // ASSERT
+        assertEquals("""
+            <t:container xmlns:t="http://tapestry.apache.org/schema/tapestry_5_4.xsd">
+                <div t:type="layout"><p/></div>
             </t:container>
             """, wrapped);
     }
@@ -71,7 +89,7 @@ class RootContainerTest {
             <?xml version="1.0" encoding="UTF-8"?>
             <!-- <div> -->
             <html xmlns="http://www.w3.org/1999/xhtml" xmlns:tap="https://tapestry.apache.org/schema/tapestry_5_4.xsd"
-                  xmlns:lib="tapestry-library:lib" tap:type="layout"><p>x</p><div/></html>
+                  xmlns:lib="tapestry-library:lib" lang="en"><p>x</p><div/></html>
             """;
 
         // ACT
@@ -83,7 +101,7 @@ class RootContainerTest {
             <!-- <div> -->
             <tap:container xmlns:tap="https://tapestry.apache.org/schema/tapestry_5_4.xsd"
                   xmlns:lib="tapestry-library:lib">
-                <html xmlns="http://www.w3.org/1999/xhtml" tap:type="layout"><p>x</p><div/></html>
+                <html xmlns="http://www.w3.org/1999/xhtml" lang="en"><p>x</p><div/></html>
             </tap:container>
             """, wrapped);
     }
@@ -233,12 +251,14 @@ class RootContainerTest {
                     "<t:container xmlns:t=\"http://tapestry.apache.org/schema/tapestry_5_4.xsd\"><div/></t:container>",
                     "<tap:container xmlns:tap=\"http://tapestry.apache.org/schema/tapestry_5_4.xsd\"/>",
                     "<t:extend xmlns:t=\"http://tapestry.apache.org/schema/tapestry_5_4.xsd\"><t:replace id=\"a\"/></t:extend>",
+                    "<t:mylayout xmlns:t=\"http://tapestry.apache.org/schema/tapestry_5_4.xsd\"><div/></t:mylayout>",
+                    "<lib:frame xmlns:lib=\"tapestry-library:lib\"><div/></lib:frame>",
                     "<!-- nothing -->",
                     "<div><p>unfinished",
                     "<div class=\"a\"\n<p>x</p>",
                     "<div><br/\n<p>x</p></div>",
                     "" })
-    void leavesContainersAndUnfinishedTemplatesAlone(String template) {
+    void leavesContainersComponentsAndUnfinishedTemplatesAlone(String template) {
         // ACT
         TemplateEdit edit = RootContainer.wrap(template);
 

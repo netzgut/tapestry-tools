@@ -7,17 +7,15 @@ import java.util.Set;
 
 /// The root element of a template, and wrapping it in a `<t:container>`.
 ///
+/// Only an HTML root counts, also one that is a component through `t:type` or `t:id`. Elements in
+/// the Tapestry or a library namespace are left alone: `<t:container>`, `<t:extend>` and components.
+///
 /// The wrap changes nothing a browser renders: the Tapestry namespace declarations move to the new
-/// `<t:container>`, and the old root keeps everything else, `t:type` and ignored attributes
-/// included, one indentation level deeper. Lines starting in text whose whitespace counts keep their
-/// indentation: the content of `pre`, `textarea`, `script` and `style` elements, CDATA sections and
+/// `<t:container>`, and the old root keeps everything else, ignored attributes included, one
+/// indentation level deeper. Lines starting in text whose whitespace counts keep their indentation:
+/// the content of `pre`, `textarea`, `script` and `style` elements, CDATA sections and
 /// attribute values.
 public final class RootContainer {
-
-    /// Tapestry elements that are a fine root: `<t:container>`, and `<t:extend>`, which starts
-    /// every template extending its parent's.
-    private static final Set<String> CONTAINER_ROOTS = Set.of("container", //
-                                                              "extend");
 
     /// Elements whose content renders with its whitespace.
     private static final Set<String> VERBATIM_ELEMENTS = Set.of("pre", //
@@ -49,8 +47,8 @@ public final class RootContainer {
         }
     }
 
-    /// The start tag of the root element, if it is no `<t:container>` or `<t:extend>`; `null` for
-    /// templates without an element.
+    /// The start tag of the root element, if it is an HTML element; `null` for elements in the
+    /// Tapestry or a library namespace and templates without an element.
     static TemplateReference.Tag uncontainedRoot(String template) {
         int start = rootStart(template);
         if (start < 0) {
@@ -61,8 +59,7 @@ public final class RootContainer {
         TemplateReference.Namespaces namespaces = TemplateReference.Namespaces.of(template);
         String rootName = root.name();
         String prefix = TemplateReference.prefix(rootName);
-        String localName = TemplateReference.localName(rootName).toLowerCase(Locale.ROOT);
-        if (namespaces.isTapestry(prefix) && CONTAINER_ROOTS.contains(localName)) {
+        if (namespaces.isTapestry(prefix) || namespaces.library(prefix) != null) {
             return null;
         }
 
