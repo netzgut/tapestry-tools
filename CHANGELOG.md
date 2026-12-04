@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+*   Starting Eclipse no longer validates all templates.
+    Only the changes since the last session are validated, and all templates once after an update of the plugin.
+
 ## 0.2.1 - 2026-12-03
 
 ### Added

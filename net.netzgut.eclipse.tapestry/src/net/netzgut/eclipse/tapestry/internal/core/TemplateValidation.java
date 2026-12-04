@@ -21,6 +21,9 @@ import org.eclipse.core.resources.IResourceChangeEvent;
 import org.eclipse.core.resources.IResourceChangeListener;
 import org.eclipse.core.resources.IResourceDelta;
 import org.eclipse.core.resources.IResourceVisitor;
+import org.eclipse.core.resources.ISaveContext;
+import org.eclipse.core.resources.ISaveParticipant;
+import org.eclipse.core.resources.ISavedState;
 import org.eclipse.core.resources.IWorkspace;
 import org.eclipse.core.resources.ResourcesPlugin;
 import org.eclipse.core.runtime.CoreException;
@@ -35,12 +38,19 @@ import org.eclipse.core.runtime.preferences.IEclipsePreferences;
 import org.eclipse.core.runtime.preferences.InstanceScope;
 import org.eclipse.jdt.core.IJavaProject;
 import org.eclipse.jdt.core.JavaCore;
+import org.osgi.framework.Bundle;
+import org.osgi.framework.FrameworkUtil;
+import org.osgi.service.prefs.BackingStoreException;
 
 /// Keeps the problem markers of templates up to date, in a background job: a template when it is
 /// saved, all templates of a project when its Java code or message catalogs change (a component may
-/// have been added or renamed), and all templates when the bundle starts. A severity change only
-/// touches the markers of its check, and only a check turned on validates all templates again. Saved
-/// templates go first, also in the middle of validating all of them.
+/// have been added or renamed). A severity change only touches the markers of its check, and only a
+/// check turned on validates all templates again. Saved templates go first, also in the middle of
+/// validating all of them.
+///
+/// Markers persist across sessions. On start, only the changes since the last session are validated,
+/// as a save participant receives them. All templates are validated on the first start and after the
+/// bundle changed, as the checks may have changed with it.
 ///
 /// Only templates in source folders of Java projects using Tapestry are validated, so copies in
 /// output folders (`target/classes`) get no markers.
@@ -68,6 +78,33 @@ public final class TemplateValidation
 
     /// Waits for further changes, e.g. while a refactoring touches many files.
     private static final long DELAY_MS = 500;
+
+    /// Instance preference holding the bundle version all templates were last validated with.
+    private static final String VALIDATED_VERSION = "validation.validatedVersion";
+
+    /// Asks the workspace to keep the changes of a session for the next start.
+    private static final ISaveParticipant SAVE_PARTICIPANT = new ISaveParticipant() {
+
+        @Override
+        public void saving(ISaveContext context) {
+            context.needDelta();
+        }
+
+        @Override
+        public void prepareToSave(ISaveContext context) {
+            // nothing to prepare
+        }
+
+        @Override
+        public void doneSaving(ISaveContext context) {
+            // nothing to clean up
+        }
+
+        @Override
+        public void rollback(ISaveContext context) {
+            // nothing to undo
+        }
+    };
 
     /// What a severity change does to the markers of its check.
     enum SeverityChange {
@@ -104,6 +141,8 @@ public final class TemplateValidation
     /// Checks whose severity changed or that were turned off: their markers are updated or removed.
     private final Set<TemplateValidator.Check> pendingMarkers  = EnumSet.noneOf(TemplateValidator.Check.class);
     private final Job                          job             = Job.create("Validating Tapestry templates", this::run);
+    /// The bundle version to remember once all templates are validated; `null` if that isn't due.
+    private String                             fullVersion;
 
     private TemplateValidation() {
         this.job.setSystem(true);
@@ -113,19 +152,67 @@ public final class TemplateValidation
     public void start() {
         IWorkspace workspace = ResourcesPlugin.getWorkspace();
         workspace.addResourceChangeListener(this, IResourceChangeEvent.POST_CHANGE);
-        InstanceScope.INSTANCE.getNode(TapestryPreferences.QUALIFIER).addPreferenceChangeListener(this);
-        validateAll();
+        IEclipsePreferences preferences = InstanceScope.INSTANCE.getNode(TapestryPreferences.QUALIFIER);
+        preferences.addPreferenceChangeListener(this);
+
+        ISavedState savedState = null;
+        try {
+            savedState = workspace.addSaveParticipant(TapestryPreferences.QUALIFIER, SAVE_PARTICIPANT);
+        }
+        catch (CoreException e) {
+            ILog.of(TemplateValidation.class).error("Registering for the changes between sessions failed", e);
+        }
+
+        Bundle bundle = FrameworkUtil.getBundle(TemplateValidation.class);
+        String bundleVersion = bundle.getVersion().toString();
+        String validatedVersion = preferences.get(VALIDATED_VERSION, null);
+        if (needsFullValidation(savedState != null, validatedVersion, bundleVersion)) {
+            validateAll(bundleVersion);
+        }
+        else {
+            savedState.processResourceChangeEvents(this);
+        }
     }
 
     public void stop() {
-        ResourcesPlugin.getWorkspace().removeResourceChangeListener(this);
+        IWorkspace workspace = ResourcesPlugin.getWorkspace();
+        workspace.removeResourceChangeListener(this);
+        workspace.removeSaveParticipant(TapestryPreferences.QUALIFIER);
         InstanceScope.INSTANCE.getNode(TapestryPreferences.QUALIFIER).removePreferenceChangeListener(this);
         this.job.cancel();
     }
 
+    /// Whether to validate all templates on start: without the changes since the last session, or
+    /// if they were last validated with another version of the bundle, or never.
+    static boolean needsFullValidation(boolean hasSavedState, String validatedVersion, String bundleVersion) {
+        return !hasSavedState || !bundleVersion.equals(validatedVersion);
+    }
+
+    /// Remembers that all templates are validated with `version`.
+    private static void rememberFullValidation(String version) {
+        IEclipsePreferences preferences = InstanceScope.INSTANCE.getNode(TapestryPreferences.QUALIFIER);
+        preferences.put(VALIDATED_VERSION, version);
+        try {
+            preferences.flush();
+        }
+        catch (BackingStoreException e) {
+            ILog.of(TemplateValidation.class).error("Saving the validated version failed", e);
+        }
+    }
+
     /// Revalidates the templates of all open projects.
     public void validateAll() {
+        validateAll(null);
+    }
+
+    /// Revalidates the templates of all open projects, and remembers `version` once done unless it
+    /// is `null`.
+    private void validateAll(String version) {
         synchronized (this) {
+            if (version != null) {
+                this.fullVersion = version;
+            }
+
             for (IProject project : ResourcesPlugin.getWorkspace().getRoot().getProjects()) {
                 if (project.isOpen()) {
                     this.pendingProjects.add(project);
@@ -261,8 +348,11 @@ public final class TemplateValidation
         List<IProject> projects;
         Set<TemplateValidator.Check> addedChecks;
         Set<TemplateValidator.Check> changedChecks;
+        String completedVersion;
 
         synchronized (this) {
+            completedVersion = this.fullVersion;
+            this.fullVersion = null;
             projects = new ArrayList<>(this.pendingProjects);
             this.pendingProjects.clear();
             addedChecks = EnumSet.copyOf(this.pendingChecks);
@@ -293,6 +383,10 @@ public final class TemplateValidation
         }
         catch (OperationCanceledException e) {
             return Status.CANCEL_STATUS;
+        }
+
+        if (completedVersion != null) {
+            rememberFullValidation(completedVersion);
         }
 
         return Status.OK_STATUS;

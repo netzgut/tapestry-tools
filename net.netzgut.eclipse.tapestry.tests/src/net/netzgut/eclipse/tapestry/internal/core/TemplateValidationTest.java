@@ -30,6 +30,25 @@ class TemplateValidationTest {
         assertEquals(expected, change);
     }
 
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+        # saved state | validated version   | bundle version      | full
+        true          | 0.2.1.202612041000  | 0.2.1.202612041000  | false
+        true          | 0.2.1.202612031349  | 0.2.1.202612041000  | true
+        true          |                     | 0.2.1.202612041000  | true
+        false         | 0.2.1.202612041000  | 0.2.1.202612041000  | true
+        """)
+    void validatesAllOnStartOnlyWithoutDeltaOrAfterUpdate(boolean savedState,
+                                                          String validatedVersion,
+                                                          String bundleVersion,
+                                                          boolean expected) {
+        // ACT
+        boolean full = TemplateValidation.needsFullValidation(savedState, validatedVersion, bundleVersion);
+
+        // ASSERT
+        assertEquals(expected, full);
+    }
+
     @Test
     void keepsValidatingCheckTurnedOnAndThenChanged() {
         // ARRANGE
