@@ -54,6 +54,8 @@ public final class ComponentResolver {
 
     private final IJavaProject        project;
     private final IProgressMonitor    monitor;
+    /// Created on the first search: collecting the classpath of a project is expensive
+    private IJavaSearchScope          scope;
     private Map<String, List<String>> libraries;
     private boolean                   librariesRefreshed;
 
@@ -148,7 +150,7 @@ public final class ComponentResolver {
             }
         };
 
-        IJavaSearchScope scope = SearchEngine.createJavaSearchScope(new IJavaElement[] { this.project });
+        IJavaSearchScope scope = scope();
         List<String> packagePatterns = List.of("*." + kind.folder, "*." + kind.folder + ".*");
         for (String packagePattern : packagePatterns) {
             new SearchEngine().searchAllTypeNames(packagePattern.toCharArray(),
@@ -203,7 +205,7 @@ public final class ComponentResolver {
 
         List<IType> exact = new ArrayList<>();
         List<IType> byConvention = new ArrayList<>();
-        IJavaSearchScope scope = SearchEngine.createJavaSearchScope(new IJavaElement[] { this.project });
+        IJavaSearchScope scope = scope();
         TypeNameMatchRequestor requestor = new TypeNameMatchRequestor() {
 
             @Override
@@ -230,6 +232,16 @@ public final class ComponentResolver {
 
         boolean prefixKnown = !exactPackages.isEmpty();
         return new Lookup(prefixKnown, exact, byConvention);
+    }
+
+    /// The project and its classpath, for all searches of this resolver.
+    private IJavaSearchScope scope() {
+        if (this.scope == null) {
+            IJavaElement[] elements = new IJavaElement[] { this.project };
+            this.scope = SearchEngine.createJavaSearchScope(elements);
+        }
+
+        return this.scope;
     }
 
     /// Only needed when a name has a prefix, as reading them visits all
