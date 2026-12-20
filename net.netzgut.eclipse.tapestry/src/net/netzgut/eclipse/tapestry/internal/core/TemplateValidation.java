@@ -30,6 +30,7 @@ import org.eclipse.core.runtime.CoreException;
 import org.eclipse.core.runtime.ILog;
 import org.eclipse.core.runtime.IProgressMonitor;
 import org.eclipse.core.runtime.IStatus;
+import org.eclipse.core.runtime.NullProgressMonitor;
 import org.eclipse.core.runtime.OperationCanceledException;
 import org.eclipse.core.runtime.Status;
 import org.eclipse.core.runtime.jobs.ISchedulingRule;
@@ -145,7 +146,7 @@ public final class TemplateValidation
     private String                             fullVersion;
 
     private TemplateValidation() {
-        this.job.setSystem(true);
+        // Shown in the Progress view, so a full validation can be followed and canceled
         this.job.setPriority(Job.DECORATE);
     }
 
@@ -363,28 +364,43 @@ public final class TemplateValidation
 
         Map<TemplateValidator.Check, Integer> severities = severities();
         Set<TemplateValidator.Check> allChecks = EnumSet.allOf(TemplateValidator.Check.class);
+        Map<IProject, List<IFile>> fully = new LinkedHashMap<>();
+        for (IProject project : projects) {
+            fully.put(project, templatesOf(project));
+        }
+
+        addedChecks.retainAll(severities.keySet());
+        Map<IProject, List<IFile>> forAddedChecks = new LinkedHashMap<>();
+        if (!addedChecks.isEmpty()) {
+            for (IProject project : ResourcesPlugin.getWorkspace().getRoot().getProjects()) {
+                if (!projects.contains(project)) {
+                    forAddedChecks.put(project, templatesOf(project));
+                }
+            }
+        }
+
+        // One unit per template of whole projects; saved templates are too few to count
+        int total = count(fully) + count(forAddedChecks);
+        monitor.beginTask(this.job.getName(), total);
         // Facts about types, shared by the validators of all projects in this run
-        TypeCache types = new TypeCache(monitor);
+        TypeCache types = new TypeCache(cancellation(monitor));
         try {
             updateMarkers(changedChecks, severities);
             validatePendingFiles(severities, types, monitor);
-            for (IProject project : projects) {
-                List<IFile> templates = templatesOf(project);
-                validate(project, templates, severities, allChecks, types, monitor, true);
+            for (var entry : fully.entrySet()) {
+                validate(entry.getKey(), entry.getValue(), severities, allChecks, types, monitor, true);
             }
 
-            addedChecks.retainAll(severities.keySet());
-            if (!addedChecks.isEmpty()) {
-                for (IProject project : ResourcesPlugin.getWorkspace().getRoot().getProjects()) {
-                    if (!projects.contains(project)) {
-                        List<IFile> templates = templatesOf(project);
-                        validate(project, templates, severities, addedChecks, types, monitor, true);
-                    }
-                }
+            for (var entry : forAddedChecks.entrySet()) {
+                validate(entry.getKey(), entry.getValue(), severities, addedChecks, types, monitor, true);
             }
         }
         catch (OperationCanceledException e) {
             return Status.CANCEL_STATUS;
+        }
+
+        finally {
+            monitor.done();
         }
 
         if (completedVersion != null) {
@@ -392,6 +408,27 @@ public final class TemplateValidation
         }
 
         return Status.OK_STATUS;
+    }
+
+    private static int count(Map<IProject, List<IFile>> templates) {
+        int count = 0;
+        for (List<IFile> files : templates.values()) {
+            count += files.size();
+        }
+
+        return count;
+    }
+
+    /// A monitor that only passes on cancellation, for the JDT calls below the job: they start
+    /// tasks of their own on the monitor they get, which would reset the job's progress.
+    private static IProgressMonitor cancellation(IProgressMonitor monitor) {
+        return new NullProgressMonitor() {
+
+            @Override
+            public boolean isCanceled() {
+                return monitor.isCanceled();
+            }
+        };
     }
 
     /// Validates the templates saved since the last call for all checks.
@@ -485,7 +522,8 @@ public final class TemplateValidation
             boolean active = !checks.isEmpty() && TemplateValidator.usesTapestry(javaProject);
             TemplateValidator validator;
             if (active) {
-                validator = new TemplateValidator(javaProject, checks, types, monitor);
+                IProgressMonitor cancellation = cancellation(monitor);
+                validator = new TemplateValidator(javaProject, checks, types, cancellation);
             }
             else {
                 validator = null;
@@ -500,6 +538,10 @@ public final class TemplateValidation
                 sourceFolders = Set.of();
             }
 
+            if (yieldToSaves) {
+                monitor.subTask(project.getName());
+            }
+
             for (IFile template : templates) {
                 if (monitor.isCanceled()) {
                     throw new OperationCanceledException();
@@ -507,6 +549,8 @@ public final class TemplateValidation
 
                 if (yieldToSaves) {
                     validatePendingFiles(severities, types, monitor);
+                    monitor.subTask(project.getName()); // again, after saved templates of other projects
+                    monitor.worked(1);
                 }
 
                 if (template.exists()) {
