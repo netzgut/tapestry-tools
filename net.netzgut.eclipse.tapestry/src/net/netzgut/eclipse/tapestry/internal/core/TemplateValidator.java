@@ -26,7 +26,6 @@ import org.eclipse.jdt.core.IJavaProject;
 import org.eclipse.jdt.core.IPackageFragment;
 import org.eclipse.jdt.core.IPackageFragmentRoot;
 import org.eclipse.jdt.core.IType;
-import org.eclipse.jdt.core.ITypeHierarchy;
 import org.eclipse.jdt.core.JavaCore;
 
 /// Finds what Tapestry can't resolve or rejects in a template: unknown component types, mixins and
@@ -136,17 +135,24 @@ public final class TemplateValidator {
     private final IProgressMonitor     monitor;
     private final ComponentResolver    resolver;
     private final Map<IType, Model>    models             = new HashMap<>();
+    private final TypeCache            types;
     private final PropertyChecker      properties;
     /// Whether a component parameter takes a property expression, by `component/parameter`.
     private final Map<String, Boolean> propertyParameters = new HashMap<>();
     private Set<String>                globalKeys;
 
     public TemplateValidator(IJavaProject project, Set<Check> checks, IProgressMonitor monitor) {
+        this(project, checks, new TypeCache(monitor), monitor);
+    }
+
+    /// @param types shared with the validators of the other projects in the same validation run
+    TemplateValidator(IJavaProject project, Set<Check> checks, TypeCache types, IProgressMonitor monitor) {
         this.project = project;
         this.checks = checks;
         this.monitor = monitor;
         this.resolver = new ComponentResolver(project, monitor);
-        this.properties = new PropertyChecker(monitor);
+        this.types = types;
+        this.properties = types.properties();
     }
 
     /// The problems in `content`, the text of `template`, in document order.
@@ -691,7 +697,7 @@ public final class TemplateValidator {
         if (model == null) {
             Set<String> parameters = new HashSet<>();
             List<String> required = new ArrayList<>();
-            for (ComponentParameters.Parameter parameter : ComponentParameters.of(type, this.monitor)) {
+            for (ComponentParameters.Parameter parameter : this.types.parameters(type)) {
                 String lowerName = parameter.name().toLowerCase(Locale.ROOT);
                 parameters.add(lowerName);
                 if (parameter.required() && !parameter.defaulted()) {
@@ -701,8 +707,7 @@ public final class TemplateValidator {
 
             boolean informal = false;
             boolean implicitMixins = false;
-            ITypeHierarchy hierarchy = type.newSupertypeHierarchy(this.monitor);
-            for (IType current = type; current != null; current = hierarchy.getSuperclass(current)) {
+            for (IType current : this.types.superclasses(type)) {
                 informal |= JavaSources.annotation(current.getAnnotations(), "SupportsInformalParameters") != null;
                 for (IField field : current.getFields()) {
                     implicitMixins |= JavaSources.annotation(field.getAnnotations(), "Mixin") != null;
@@ -818,7 +823,8 @@ public final class TemplateValidator {
             List<IType> types = this.resolver.resolve(ComponentResolver.Kind.COMPONENT, component);
             if (!types.isEmpty()) {
                 IType type = types.get(0);
-                ComponentParameters.Parameter parameter = ComponentParameters.find(type, parameterName, this.monitor);
+                List<ComponentParameters.Parameter> parameters = this.types.parameters(type);
+                ComponentParameters.Parameter parameter = ComponentParameters.find(parameters, parameterName);
                 result = parameter != null && parameter.defaultPrefix().equalsIgnoreCase("prop");
             }
         }

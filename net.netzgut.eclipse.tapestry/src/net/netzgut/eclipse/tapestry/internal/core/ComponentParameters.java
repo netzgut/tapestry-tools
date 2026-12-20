@@ -44,9 +44,20 @@ public final class ComponentParameters {
     /// Subclass parameters first. A parameter redeclared in a subclass hides the inherited one.
     public static List<Parameter> of(IType type, //
                                      IProgressMonitor monitor) throws CoreException {
-        Map<String, Parameter> parameters = new LinkedHashMap<>();
+        List<IType> superclasses = new ArrayList<>();
         ITypeHierarchy hierarchy = type.newSupertypeHierarchy(monitor);
         for (IType current = type; current != null; current = hierarchy.getSuperclass(current)) {
+            superclasses.add(current);
+        }
+
+        return of(superclasses);
+    }
+
+    /// The parameters declared in `superclasses`, a type and its superclasses, subclass first; see
+    /// [#of(IType, IProgressMonitor)].
+    static List<Parameter> of(List<IType> superclasses) throws CoreException {
+        Map<String, Parameter> parameters = new LinkedHashMap<>();
+        for (IType current : superclasses) {
             for (IField field : current.getFields()) {
                 IAnnotation annotation = JavaSources.annotation(field.getAnnotations(), "Parameter");
                 if (annotation == null) {
@@ -67,6 +78,11 @@ public final class ComponentParameters {
                                  String name,
                                  IProgressMonitor monitor) throws CoreException {
         List<Parameter> parameters = of(type, monitor);
+        return find(parameters, name);
+    }
+
+    /// The parameter named `name` in `parameters` (case-insensitive, like Tapestry), or `null`.
+    static Parameter find(List<Parameter> parameters, String name) {
         for (Parameter parameter : parameters) {
             if (parameter.name().equalsIgnoreCase(name)) {
                 return parameter;

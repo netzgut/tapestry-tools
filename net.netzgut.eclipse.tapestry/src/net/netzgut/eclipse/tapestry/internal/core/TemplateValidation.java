@@ -363,12 +363,14 @@ public final class TemplateValidation
 
         Map<TemplateValidator.Check, Integer> severities = severities();
         Set<TemplateValidator.Check> allChecks = EnumSet.allOf(TemplateValidator.Check.class);
+        // Facts about types, shared by the validators of all projects in this run
+        TypeCache types = new TypeCache(monitor);
         try {
             updateMarkers(changedChecks, severities);
-            validatePendingFiles(severities, monitor);
+            validatePendingFiles(severities, types, monitor);
             for (IProject project : projects) {
                 List<IFile> templates = templatesOf(project);
-                validate(project, templates, severities, allChecks, monitor, true);
+                validate(project, templates, severities, allChecks, types, monitor, true);
             }
 
             addedChecks.retainAll(severities.keySet());
@@ -376,7 +378,7 @@ public final class TemplateValidation
                 for (IProject project : ResourcesPlugin.getWorkspace().getRoot().getProjects()) {
                     if (!projects.contains(project)) {
                         List<IFile> templates = templatesOf(project);
-                        validate(project, templates, severities, addedChecks, monitor, true);
+                        validate(project, templates, severities, addedChecks, types, monitor, true);
                     }
                 }
             }
@@ -393,7 +395,9 @@ public final class TemplateValidation
     }
 
     /// Validates the templates saved since the last call for all checks.
-    private void validatePendingFiles(Map<TemplateValidator.Check, Integer> severities, IProgressMonitor monitor) {
+    private void validatePendingFiles(Map<TemplateValidator.Check, Integer> severities,
+                                      TypeCache types,
+                                      IProgressMonitor monitor) {
         List<IFile> files;
         synchronized (this) {
             files = new ArrayList<>(this.pendingFiles);
@@ -410,7 +414,7 @@ public final class TemplateValidation
         for (Map.Entry<IProject, List<IFile>> entry : byProject.entrySet()) {
             IProject project = entry.getKey();
             List<IFile> templates = entry.getValue();
-            validate(project, templates, severities, allChecks, monitor, false);
+            validate(project, templates, severities, allChecks, types, monitor, false);
         }
     }
 
@@ -460,11 +464,13 @@ public final class TemplateValidation
     /// Validates `templates` for those of `scope` that are enabled, and replaces their markers of
     /// `scope`. With `yieldToSaves`, templates saved meanwhile are validated first.
     ///
+    /// @param types shared by all projects validated in the same run
     /// @throws OperationCanceledException if the job is canceled
     private void validate(IProject project,
                           Collection<IFile> templates,
                           Map<TemplateValidator.Check, Integer> severities,
                           Set<TemplateValidator.Check> scope,
+                          TypeCache types,
                           IProgressMonitor monitor,
                           boolean yieldToSaves) {
         try {
@@ -479,7 +485,7 @@ public final class TemplateValidation
             boolean active = !checks.isEmpty() && TemplateValidator.usesTapestry(javaProject);
             TemplateValidator validator;
             if (active) {
-                validator = new TemplateValidator(javaProject, checks, monitor);
+                validator = new TemplateValidator(javaProject, checks, types, monitor);
             }
             else {
                 validator = null;
@@ -500,7 +506,7 @@ public final class TemplateValidation
                 }
 
                 if (yieldToSaves) {
-                    validatePendingFiles(severities, monitor);
+                    validatePendingFiles(severities, types, monitor);
                 }
 
                 if (template.exists()) {
