@@ -202,13 +202,7 @@ public record ParameterReference(String component,
 
     /// The component a start tag declares, or `null` for plain HTML.
     static String componentOf(TemplateReference.Tag tag, TemplateReference.Namespaces namespaces) {
-        for (TemplateReference reference : TemplateReference.references(tag, namespaces, false)) {
-            if (reference.kind() == TemplateReference.Kind.COMPONENT) {
-                return reference.value();
-            }
-        }
-
-        return null;
+        return TemplateReference.component(tag, namespaces);
     }
 
     /// The start tag of the innermost component open at `before`.

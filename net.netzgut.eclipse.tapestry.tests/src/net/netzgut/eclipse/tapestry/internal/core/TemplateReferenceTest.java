@@ -188,6 +188,43 @@ class TemplateReferenceTest {
         assertNull(tag);
     }
 
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(
+        delimiter = '|',
+        quoteCharacter = '`',
+        value = { //
+                  "<t:layout.header title='x'>                  | layout/header",
+                  "<fr:bar/>                                    | frpc2/bar",
+                  "<div t:type=' grid ' t:id='g'>               | grid",
+                  "<div t:TYPE='grid'>                          | grid",
+                  "<t:grid t:type='other'>                      | grid",
+                  "<div t:type=''>                              | ``",
+                  "<div type='grid' p:type='x' t:x:type='y'>    | ",
+                  "<t:block t:type='grid'>                      | grid",
+                  "<t:container>                                | ",
+                  "<p:body>                                     | ",
+                  "<div>                                        | " })
+    void findsTheComponentLikeTheFirstComponentReference(String text, String expected) {
+        // ARRANGE
+        String tagText = text.replace('\'', '"');
+        TemplateReference.Namespaces namespaces = TemplateReference.Namespaces.of(TEMPLATE);
+        TemplateReference.Tag tag = TemplateReference.Tag.parse(tagText, 0);
+
+        // ACT
+        String component = TemplateReference.component(tag, namespaces);
+
+        // ASSERT
+        String firstComponent = null;
+        for (TemplateReference reference : TemplateReference.references(tag, namespaces, false)) {
+            if (reference.kind() == Kind.COMPONENT && firstComponent == null) {
+                firstComponent = reference.value();
+            }
+        }
+
+        assertEquals(expected, component);
+        assertEquals(firstComponent, component);
+    }
+
     private static void assertReference(Kind kind, String value, String textAtCursor) {
         TemplateReference reference = at(textAtCursor);
         Kind actualKind = null;

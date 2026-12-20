@@ -205,26 +205,77 @@ public record TemplateReference(Kind kind, String value, int offset, int length)
         return -1;
     }
 
+    /// The component `tag` declares, the value of the first [Kind#COMPONENT] of [#references]: the
+    /// element name of a component element, otherwise the first `t:type`; `null` for plain HTML.
+    /// Unlike [#references], it allocates next to nothing.
+    static String component(Tag tag, Namespaces namespaces) {
+        String tagName = tag.name();
+        String prefix = prefix(tagName);
+        String localName = localName(tagName);
+        String library = namespaces.library(prefix);
+        if (isComponentElement(prefix, localName, library, namespaces)) {
+            return componentName(localName, library);
+        }
+
+        for (Attribute attribute : tag.attributes()) {
+            if (isTapestryAttribute(attribute, "type", namespaces)) {
+                String value = attribute.value();
+                return value.strip();
+            }
+        }
+
+        return null;
+    }
+
+    /// Whether an element is a component: one in the Tapestry namespace that isn't template
+    /// structure, or one in a library namespace.
+    private static boolean isComponentElement(String prefix, String localName, String library, Namespaces namespaces) {
+        if (library != null) {
+            return true;
+        }
+
+        if (!namespaces.isTapestry(prefix)) {
+            return false;
+        }
+
+        String lowerLocalName = localName.toLowerCase(Locale.ROOT);
+        return !STRUCTURAL_ELEMENTS.contains(lowerLocalName);
+    }
+
+    /// `layout/Header` for `<t:layout.header>`, with the library in front for library elements.
+    private static String componentName(String localName, String library) {
+        String type = localName.replace('.', '/');
+        if (library == null) {
+            return type;
+        }
+
+        return library + "/" + type;
+    }
+
+    /// Whether `attribute` is `localName` with a prefix of the Tapestry namespace, ignoring case.
+    private static boolean isTapestryAttribute(Attribute attribute, String localName, Namespaces namespaces) {
+        String name = attribute.name();
+        int colon = name.indexOf(':');
+        int localStart = colon + 1;
+        boolean sameLength = name.length() - localStart == localName.length();
+        if (colon < 0 || !sameLength || !name.regionMatches(true, localStart, localName, 0, localName.length())) {
+            return false;
+        }
+
+        String attributePrefix = name.substring(0, colon);
+        return namespaces.isTapestry(attributePrefix);
+    }
+
     static List<TemplateReference> references(Tag tag, Namespaces namespaces, boolean incomplete) {
         List<TemplateReference> references = new ArrayList<>();
         String prefix = prefix(tag.name());
         String localName = localName(tag.name());
-        String lowerLocalName = localName.toLowerCase(Locale.ROOT);
-        boolean tapestryElement = namespaces.isTapestry(prefix) && !STRUCTURAL_ELEMENTS.contains(lowerLocalName);
         String library = namespaces.library(prefix);
-        boolean componentElement = tapestryElement || library != null;
+        boolean componentElement = isComponentElement(prefix, localName, library, namespaces);
 
         if (componentElement) {
-            String type = localName.replace('.', '/'); // <t:layout.header> is layout/Header
+            String componentName = componentName(localName, library);
             int localOffset = tag.nameOffset() + tag.name().length() - localName.length();
-            String componentName;
-            if (library == null) {
-                componentName = type;
-            }
-            else {
-                componentName = library + "/" + type;
-            }
-
             references.add(new TemplateReference(Kind.COMPONENT, componentName, localOffset, localName.length()));
         }
 

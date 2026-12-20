@@ -4,8 +4,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /// The property expressions Tapestry evaluates in a template, and the dereference chains in them.
 ///
@@ -32,7 +30,6 @@ public final class TemplateExpressions {
     public record Segment(String name, int offset, boolean call, int arguments) {
     }
 
-    private static final Pattern     BINDING_PREFIX = Pattern.compile("([a-zA-Z][\\w-]*):");
     private static final String      PROP           = "prop";
     private static final String      EXPANSION      = "${";
     private static final char        QUOTE          = '\'';
@@ -250,8 +247,12 @@ public final class TemplateExpressions {
     /// The number of arguments between `from` and `to`: the commas outside of strings, lists, maps
     /// and nested calls, plus one; 0 if there is only whitespace.
     private static int arguments(String text, int from, int to) {
-        String content = text.substring(from, to);
-        if (content.isBlank()) {
+        int contentStart = from;
+        while (contentStart < to && Character.isWhitespace(text.charAt(contentStart))) {
+            contentStart++;
+        }
+
+        if (contentStart == to) {
             return 0;
         }
 
@@ -399,14 +400,15 @@ public final class TemplateExpressions {
 
         String expressionComponent = component;
         String expressionParameter = parameter;
-        Matcher binding = BINDING_PREFIX.matcher(template).region(textStart, textEnd);
-        if (binding.lookingAt()) {
-            String prefix = binding.group(1);
-            if (!prefix.equalsIgnoreCase(PROP)) {
+        int prefixEnd = bindingPrefixEnd(template, textStart, textEnd);
+        if (prefixEnd >= 0) {
+            int prefixLength = prefixEnd - textStart;
+            boolean prop = prefixLength == PROP.length() && template.regionMatches(true, textStart, PROP, 0, prefixLength);
+            if (!prop) {
                 return;
             }
 
-            textStart = binding.end();
+            textStart = prefixEnd + 1; // after the colon
             expressionComponent = null; // explicitly an expression
             expressionParameter = null;
         }
@@ -414,6 +416,33 @@ public final class TemplateExpressions {
         String text = template.substring(textStart, textEnd);
         Expression expression = new Expression(textStart, text, expressionComponent, expressionParameter);
         expressions.add(expression);
+    }
+
+    /// The colon after a binding prefix (`prop:`, `message:`) at `start`, or -1 if there is none
+    /// before `end`. A prefix is an ASCII letter followed by letters, digits, `_` and `-`.
+    private static int bindingPrefixEnd(String template, int start, int end) {
+        if (start >= end || !isAsciiLetter(template.charAt(start))) {
+            return -1;
+        }
+
+        int i = start + 1;
+        while (i < end && isPrefixChar(template.charAt(i))) {
+            i++;
+        }
+
+        if (i < end && template.charAt(i) == ':') {
+            return i;
+        }
+
+        return -1;
+    }
+
+    private static boolean isAsciiLetter(char c) {
+        return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+    }
+
+    private static boolean isPrefixChar(char c) {
+        return isAsciiLetter(c) || (c >= '0' && c <= '9') || c == '_' || c == '-';
     }
 
     private TemplateExpressions() {
