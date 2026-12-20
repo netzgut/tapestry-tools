@@ -154,10 +154,12 @@ public final class TemplateValidator {
         List<Problem> problems = new ArrayList<>();
         TemplateReference.Namespaces namespaces = TemplateReference.Namespaces.of(content);
         List<IType> classes = null;
-        Map<Integer, Set<String>> blocks = Map.of();
-        if (this.checks.contains(Check.MISSING_PARAMETER)) {
-            blocks = ParameterReference.blocks(content, namespaces);
+        List<ParameterReference.Block> parameterBlocks = List.of();
+        if (this.checks.contains(Check.MISSING_PARAMETER) || this.checks.contains(Check.UNKNOWN_PARAMETER)) {
+            parameterBlocks = ParameterReference.blocks(content, namespaces);
         }
+
+        Map<Integer, Set<String>> blocks = ParameterReference.namesByComponent(parameterBlocks);
 
         for (int start = TemplateReference.nextTag(content, 0); start >= 0 && !this.monitor.isCanceled(); start =
             TemplateReference.nextTag(content, start + 1)) {
@@ -175,7 +177,17 @@ public final class TemplateValidator {
                 if (needsClasses && classes == null) {
                     classes = TemplateLocator.findClasses(template, this.monitor);
                 }
-                validateTag(content, start, tag, namespaces, classes, blocks, problems);
+                validateTag(tag, namespaces, classes, blocks, problems);
+            }
+        }
+
+        if (this.checks.contains(Check.UNKNOWN_PARAMETER)) {
+            for (ParameterReference.Block block : parameterBlocks) {
+                if (this.monitor.isCanceled()) {
+                    break;
+                }
+
+                validateBlock(block.parameter(), problems);
             }
         }
 
@@ -207,9 +219,7 @@ public final class TemplateValidator {
         return problems;
     }
 
-    private void validateTag(String content,
-                             int start,
-                             TemplateReference.Tag tag,
+    private void validateTag(TemplateReference.Tag tag,
                              TemplateReference.Namespaces namespaces,
                              List<IType> classes,
                              Map<Integer, Set<String>> blocks,
@@ -305,11 +315,6 @@ public final class TemplateValidator {
 
         if (component != null && componentResolved && mixinsResolved) {
             validateAttributes(tag, namespaces, componentName, component, mixins, problems);
-        }
-
-        String tagPrefix = TemplateReference.prefix(tag.name());
-        if (namespaces.isParameter(tagPrefix)) {
-            validateBlock(content, tag, problems);
         }
     }
 
@@ -421,12 +426,10 @@ public final class TemplateValidator {
                                  tag.name().length()));
     }
 
-    /// `<p:name>` blocks that are no parameter of the enclosing component: Tapestry fails to load
+    /// A `<p:name>` block that is no parameter of the enclosing component: Tapestry fails to load
     /// the page.
-    private void validateBlock(String content, TemplateReference.Tag tag, List<Problem> problems) throws CoreException {
-        int nameEnd = tag.nameOffset() + tag.name().length();
-        ParameterReference reference = ParameterReference.at(content, nameEnd, false);
-        if (reference == null || isDynamic(reference.component())) {
+    private void validateBlock(ParameterReference reference, List<Problem> problems) throws CoreException {
+        if (reference.name().isEmpty() || isDynamic(reference.component())) {
             return;
         }
 
