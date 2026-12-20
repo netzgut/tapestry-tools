@@ -33,12 +33,10 @@ public record TemplateReference(Kind kind, String value, int offset, int length)
     private static final String LIBRARY_NAMESPACE_PREFIX = "tapestry-library:";
     private static final String PARAMETER_NAMESPACE = "tapestry:parameter";
     private static final Pattern NAMESPACE = Pattern.compile("xmlns:([\\w.\\-]+)\\s*=\\s*[\"']([^\"']*)[\"']");
-    private static final Pattern NAME = Pattern.compile("[\\w:.\\-]+");
     /// Message bindings, in expansions and attribute values alike.
     private static final Pattern MESSAGE = Pattern.compile("(?<![\\w-])message:([\\w.\\-]*)");
     private static final int MESSAGE_SEARCH_RADIUS = 200;
     private static final Pattern ELEMENT_NAME_START = Pattern.compile("<[\\w.\\-]+:$");
-    private static final Pattern ATTRIBUTE = Pattern.compile("([\\w:.\\-]+)\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)')");
 
     /// Elements in the Tapestry namespace that are template structure, not components.
     private static final Set<String> STRUCTURAL_ELEMENTS = Set.of("body", //
@@ -363,38 +361,116 @@ public record TemplateReference(Kind kind, String value, int offset, int length)
         }
 
         /// Parses the start or end tag beginning at `start` (`<`); `null` if there is none.
+        ///
+        /// Scans by hand instead of with regular expressions: it runs for every tag of every
+        /// template, and a `Matcher` costs more than the tag itself. Attributes are what
+        /// `name\s*=\s*("value"|'value')` would find: text that doesn't fit is skipped, like
+        /// `disabled` or `a=b`.
         static Tag parse(String template, int start) {
             int nameStart = start + 1;
             if (nameStart < template.length() && template.charAt(nameStart) == '/') {
                 nameStart++;
             }
 
-            Matcher name = NAME.matcher(template);
-            name.region(nameStart, template.length());
-            if (!name.lookingAt()) {
+            int nameEnd = nameEnd(template, nameStart, template.length());
+            if (nameEnd == nameStart) {
                 return null; // <!DOCTYPE, <?xml, stray <
             }
 
-            int end = end(template, name.end());
+            int end = end(template, nameEnd);
             List<Attribute> attributes = new ArrayList<>();
-            Matcher attribute = ATTRIBUTE.matcher(template);
-            attribute.region(name.end(), end);
-            while (attribute.find()) {
-                int group;
-                if (attribute.group(2) != null) {
-                    group = 2;
+            int position = nameEnd;
+            while (position < end) {
+                if (!isNameChar(template.charAt(position))) {
+                    position++;
+                    continue;
+                }
+
+                // A name that isn't followed by a quoted value can't be one from any later
+                // position inside it either, so the scan goes on after it
+                int attributeNameEnd = nameEnd(template, position, end);
+                int attributeEnd = attribute(template, position, attributeNameEnd, end, attributes);
+                if (attributeEnd < 0) {
+                    position = attributeNameEnd;
                 }
                 else {
-                    group = 3;
+                    position = attributeEnd;
                 }
-
-                attributes.add(new Attribute(attribute.group(1),
-                                             attribute.group(group),
-                                             attribute.start(group),
-                                             attribute.start(1)));
             }
 
-            return new Tag(name.group(), nameStart, attributes, end);
+            String name = template.substring(nameStart, nameEnd);
+            return new Tag(name, nameStart, attributes, end);
+        }
+
+        /// Adds the attribute whose name is `[nameStart, nameEnd)` if `=` and a quoted value
+        /// follow before `end`; returns the offset after its closing quote, or -1 if there is no
+        /// such attribute.
+        private static int attribute(String template,
+                                     int nameStart,
+                                     int nameEnd,
+                                     int end,
+                                     List<Attribute> attributes) {
+            int equals = whitespaceEnd(template, nameEnd, end);
+            if (equals >= end || template.charAt(equals) != '=') {
+                return -1;
+            }
+
+            int openingQuote = whitespaceEnd(template, equals + 1, end);
+            if (openingQuote >= end) {
+                return -1;
+            }
+
+            char quote = template.charAt(openingQuote);
+            if (quote != '"' && quote != '\'') {
+                return -1;
+            }
+
+            int valueStart = openingQuote + 1;
+            int closingQuote = template.indexOf(quote, valueStart);
+            if (closingQuote < 0 || closingQuote >= end) {
+                return -1;
+            }
+
+            String name = template.substring(nameStart, nameEnd);
+            String value = template.substring(valueStart, closingQuote);
+            attributes.add(new Attribute(name, value, valueStart, nameStart));
+            return closingQuote + 1;
+        }
+
+        /// The end of the run of name characters starting at `from`, at most `to`.
+        private static int nameEnd(String template, int from, int to) {
+            int i = from;
+            while (i < to && isNameChar(template.charAt(i))) {
+                i++;
+            }
+
+            return i;
+        }
+
+        /// The first offset at or after `from` that isn't whitespace, at most `to`.
+        private static int whitespaceEnd(String template, int from, int to) {
+            int i = from;
+            while (i < to && isWhitespace(template.charAt(i))) {
+                i++;
+            }
+
+            return i;
+        }
+
+        /// `[\w:.\-]`: ASCII letters, digits, `_`, `:`, `.` and `-`.
+        private static boolean isNameChar(char c) {
+            return (c >= 'a' && c <= 'z')
+                   || (c >= 'A' && c <= 'Z')
+                   || (c >= '0' && c <= '9')
+                   || c == '_'
+                   || c == ':'
+                   || c == '.'
+                   || c == '-';
+        }
+
+        /// `\s`: space, tab, line feed, vertical tab, form feed and carriage return.
+        private static boolean isWhitespace(char c) {
+            return c == ' ' || c == '\t' || c == '\n' || c == '\u000B' || c == '\f' || c == '\r';
         }
 
         /// The closing `>`, ignoring those in quoted values, or the end of the text for

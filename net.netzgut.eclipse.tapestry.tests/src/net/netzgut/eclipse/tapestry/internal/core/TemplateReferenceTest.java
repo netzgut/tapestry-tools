@@ -148,6 +148,46 @@ class TemplateReferenceTest {
         assertEquals(List.of(0, 15), starts);
     }
 
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(
+        delimiter = '|',
+        quoteCharacter = '`',
+        value = { //
+                  "<a b='x' c = \"y\" d>       | b=x@6 c=y@14",
+                  "`<a\tb\n='x'/>` | b=x@7",
+                  "<a b=\"x>y\" c='z'>         | b=x>y@6 c=z@14",
+                  "<a b=c d='e'>               | d=e@10",
+                  "<a:b.c-d e:f.g='1'>         | e:f.g=1@16",
+                  "<a ä='x' b='y'>             | b=y@12",
+                  "<a b=\"x\"c='y'>            | b=x@6 c=y@11",
+                  "<a b=\"x'y\" c='x\"y'>      | b=x'y@6 c=x\"y@14",
+                  "<a b==\"x\">                | ``",
+                  "<a b\u00A0='x'>             | ``",
+                  "<a b=\"x                    | ``",
+                  "</a b='x'>                  | b=x@7" })
+    void parsesQuotedAttributesAndSkipsTheRest(String text, String expected) {
+        // ACT
+        TemplateReference.Tag tag = TemplateReference.Tag.parse(text, 0);
+
+        // ASSERT
+        List<String> attributes = new ArrayList<>();
+        for (TemplateReference.Attribute attribute : tag.attributes()) {
+            attributes.add(attribute.name() + "=" + attribute.value() + "@" + attribute.valueOffset());
+        }
+
+        assertEquals(expected, String.join(" ", attributes));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "<!-- x -->", "<?xml a='b'?>", "<!DOCTYPE html>", "< a>", "<ä>", "<", "</" })
+    void parsesNoTagWithoutAName(String text) {
+        // ACT
+        TemplateReference.Tag tag = TemplateReference.Tag.parse(text, 0);
+
+        // ASSERT
+        assertNull(tag);
+    }
+
     private static void assertReference(Kind kind, String value, String textAtCursor) {
         TemplateReference reference = at(textAtCursor);
         Kind actualKind = null;
