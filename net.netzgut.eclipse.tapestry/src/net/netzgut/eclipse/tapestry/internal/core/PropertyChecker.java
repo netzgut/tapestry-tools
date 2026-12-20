@@ -57,6 +57,7 @@ final class PropertyChecker {
 
     private static final String OBJECT = "java.lang.Object";
 
+    private final Supertypes           supertypes;
     private final IProgressMonitor     monitor;
     /// `null` for types whose members aren't fully known.
     private final Map<IType, Members>  members    = new HashMap<>();
@@ -64,7 +65,8 @@ final class PropertyChecker {
     /// `null` for names that don't resolve.
     private final Map<TypeName, IType> types      = new HashMap<>();
 
-    PropertyChecker(IProgressMonitor monitor) {
+    PropertyChecker(Supertypes supertypes, IProgressMonitor monitor) {
+        this.supertypes = supertypes;
         this.monitor = monitor;
     }
 
@@ -155,17 +157,12 @@ final class PropertyChecker {
 
     /// The members of `type`, its supertypes and `Object`; `null` if a supertype can't be resolved.
     private Members collect(IType type) throws CoreException {
-        ITypeHierarchy hierarchy = type.newSupertypeHierarchy(this.monitor);
-        List<IType> types = new ArrayList<>();
-        types.add(type);
-        IType[] supertypes = hierarchy.getAllSupertypes(type);
-        List<IType> supertypeList = List.of(supertypes);
-        types.addAll(supertypeList);
-        for (IType current : types) {
-            if (!isComplete(current, hierarchy)) {
-                return null;
-            }
+        List<IType> all = this.supertypes.all(type);
+        if (all == null) {
+            return null;
         }
+
+        List<IType> types = new ArrayList<>(all);
 
         boolean hasObject = types.stream().anyMatch(current -> current.getFullyQualifiedName().equals(OBJECT));
         if (!hasObject) {
@@ -252,17 +249,6 @@ final class PropertyChecker {
         String erasure = Signature.getTypeErasure(signature);
         String readable = Signature.toString(erasure);
         return Signature.getSimpleName(readable);
-    }
-
-    /// Whether the hierarchy has all direct supertypes of `type`.
-    private static boolean isComplete(IType type, ITypeHierarchy hierarchy) throws CoreException {
-        if (!type.isInterface() && type.getSuperclassName() != null && hierarchy.getSuperclass(type) == null) {
-            return false;
-        }
-
-        IType[] interfaces = hierarchy.getSuperInterfaces(type);
-        String[] interfaceNames = type.getSuperInterfaceNames();
-        return interfaces.length >= interfaceNames.length;
     }
 
     /// The property a getter stands for, more leniently than JavaBeans: `getx()` and `isX()`
