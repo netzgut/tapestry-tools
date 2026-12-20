@@ -20,7 +20,13 @@ jobs:
         with:
           distribution: temurin
           java-version: 25
-          cache: maven
+      # Maven artifacts and Tycho's p2 downloads (.cache/tycho). Unlike setup-java's cache, a new version in the
+      # poms restores the last cache instead of none, so the build doesn't depend on download.eclipse.org then.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.m2/repository
+          key: maven-${{ runner.os }}-${{ hashFiles('target-platform/*.target', '.mvn/extensions.xml', '**/pom.xml') }}
+          restore-keys: maven-${{ runner.os }}-
       - name: Build and test
         run: xvfb-run mvn -B verify
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
