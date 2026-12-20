@@ -87,3 +87,10 @@ release version *maven_args:
     git push -q origin gh-pages "refs/tags/$tag"
     echo "Published {{version}} at {{site_url}}; GitHub Pages takes a minute or so."
     echo "Next: just set-version <next>-SNAPSHOT, and commit."
+
+# Measure allocation and time of the template scanners on the .tml files below FOLDERS (outside Eclipse, no Tycho)
+bench +folders:
+    rm -rf target/bench
+    javac -d target/bench benchmark/src/net/netzgut/eclipse/tapestry/internal/core/TemplateScanBenchmark.java \
+        net.netzgut.eclipse.tapestry/src/net/netzgut/eclipse/tapestry/internal/core/{TemplateReference,ParameterReference,TemplateExpressions,RenderedComments,RootContainer,TemplateParser,Strings,TemplateEdit,ComponentUsage}.java
+    java -cp target/bench net.netzgut.eclipse.tapestry.internal.core.TemplateScanBenchmark {{folders}}
