@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.3.0 - 2026-12-20
+
+### Added
+
+*   Template validation shows in the _Progress_ view, with the number of templates and the current project, and can be canceled there.
+
+### Changed
+
+*   Validating templates takes much less memory and time.
+    A full validation of a workspace with about 25 Tapestry projects allocated 130 GB before and 19 GB now, and took 35 seconds instead of 2 minutes 15.
+    Reading the templates themselves allocates 77% less, 96 MB instead of 414 MB for 1,176 templates.
+*   Supertypes and type names are read from the declarations and imports, instead of building type hierarchies and resolving each name with JDT.
+*   Library mappings are searched once for the whole workspace, instead of once per project.
+
 ## 0.2.2 - 2026-12-04
 
 ### Fixed
