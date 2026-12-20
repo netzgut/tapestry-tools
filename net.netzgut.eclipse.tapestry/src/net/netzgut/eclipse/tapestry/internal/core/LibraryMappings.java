@@ -50,6 +50,10 @@ public final class LibraryMappings {
     /// Mappings rarely change; re-read them at least this often in case one was added.
     private static final long MAX_AGE_MILLIS = 5 * 60 * 1000;
 
+    /// A refresh of mappings read less long ago is skipped: a mapping that led nowhere right after
+    /// reading won't lead anywhere after reading again, and each read is a full reference search.
+    static final long MIN_REFRESH_AGE_MILLIS = 30 * 1000;
+
     private record Cached(Map<String, List<String>> mappings, //
                           long readAt) {
 
@@ -65,18 +69,39 @@ public final class LibraryMappings {
     private static final Map<String, Cached> CACHE = new ConcurrentHashMap<>();
 
     /// Like [#find], but cached per project for a few minutes. Pass `refresh` when a cached mapping
-    /// led nowhere, e.g. because the library package was renamed.
+    /// led nowhere, e.g. because the library package was renamed; mappings read in the last
+    /// [#MIN_REFRESH_AGE_MILLIS] are kept even then.
     public static Map<String, List<String>> cached(IJavaProject project,
                                                    boolean refresh,
                                                    IProgressMonitor monitor) throws CoreException {
         String key = project.getElementName();
         Cached cached = CACHE.get(key);
-        if (refresh || cached == null || System.currentTimeMillis() - cached.readAt() > MAX_AGE_MILLIS) {
+        long now = System.currentTimeMillis();
+        long readAt = -1;
+        if (cached != null) {
+            readAt = cached.readAt();
+        }
+
+        if (needsReading(readAt, refresh, now)) {
             Map<String, List<String>> mappings = find(project, monitor);
             cached = new Cached(mappings);
             CACHE.put(key, cached);
         }
         return cached.mappings();
+    }
+
+    /// Whether mappings read at `readAt` (-1 if never) have to be read again at `now`.
+    static boolean needsReading(long readAt, boolean refresh, long now) {
+        if (readAt < 0) {
+            return true;
+        }
+
+        long age = now - readAt;
+        if (refresh) {
+            return age >= MIN_REFRESH_AGE_MILLIS;
+        }
+
+        return age > MAX_AGE_MILLIS;
     }
 
     /// Prefix -> root packages, including Tapestry's own `core` library.
