@@ -79,6 +79,15 @@ public final class TestProject implements AutoCloseable {
         this.javaProject.setRawClasspath(withJre, null);
     }
 
+    /// Adds `other` to the classpath, like a project dependency in Maven or Gradle.
+    public void requires(TestProject other) throws CoreException {
+        IClasspathEntry[] entries = this.javaProject.getRawClasspath();
+        IClasspathEntry[] withProject = Arrays.copyOf(entries, entries.length + 1);
+        IPath otherPath = other.project.getFullPath();
+        withProject[entries.length] = JavaCore.newProjectEntry(otherPath);
+        this.javaProject.setRawClasspath(withProject, null);
+    }
+
     public IFile file(String path) {
         return this.project.getFile(path);
     }
