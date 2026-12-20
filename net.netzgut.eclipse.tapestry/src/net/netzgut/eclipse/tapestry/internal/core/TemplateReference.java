@@ -159,6 +159,28 @@ public record TemplateReference(Kind kind, String value, int offset, int length)
         return null;
     }
 
+    /// A start or end tag of a template.
+    ///
+    /// @param start the offset of its `<`
+    record TagAt(int start, Tag tag, boolean endTag) {
+    }
+
+    /// The tags [#nextTag(String, int)] walks to that [Tag#parse(String, int)] can parse, in
+    /// document order. Checks that walk the template this way share the list, so a validation
+    /// parses each tag once.
+    static List<TagAt> tags(String template) {
+        List<TagAt> tags = new ArrayList<>();
+        for (int start = nextTag(template, 0); start >= 0; start = nextTag(template, start + 1)) {
+            Tag tag = Tag.parse(template, start);
+            if (tag != null) {
+                boolean endTag = template.startsWith("</", start);
+                tags.add(new TagAt(start, tag, endTag));
+            }
+        }
+
+        return tags;
+    }
+
     /// The `<` of the next tag at or after `from`, skipping comments, or -1. Walk all tags with
     /// `for (int start = nextTag(template, 0); start >= 0; start = nextTag(template, start + 1))`.
     static int nextTag(String template, int from) {

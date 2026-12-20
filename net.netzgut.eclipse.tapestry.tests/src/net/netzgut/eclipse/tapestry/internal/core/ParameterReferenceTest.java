@@ -29,9 +29,10 @@ class ParameterReferenceTest {
         // ARRANGE
         String template = HEADER + body.replace('\'', '"') + "</t:container>";
         TemplateReference.Namespaces namespaces = TemplateReference.Namespaces.of(template);
+        List<TemplateReference.TagAt> tags = TemplateReference.tags(template);
 
         // ACT
-        List<ParameterReference.Block> blocks = ParameterReference.blocks(template, namespaces);
+        List<ParameterReference.Block> blocks = ParameterReference.blocks(template, tags, namespaces);
 
         // ASSERT
         List<String> found = new ArrayList<>();

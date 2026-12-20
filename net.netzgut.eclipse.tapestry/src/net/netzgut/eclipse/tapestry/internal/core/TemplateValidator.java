@@ -153,32 +153,30 @@ public final class TemplateValidator {
     public List<Problem> validate(IFile template, String content) throws CoreException {
         List<Problem> problems = new ArrayList<>();
         TemplateReference.Namespaces namespaces = TemplateReference.Namespaces.of(content);
+        List<TemplateReference.TagAt> tags = TemplateReference.tags(content);
         List<IType> classes = null;
         List<ParameterReference.Block> parameterBlocks = List.of();
         if (this.checks.contains(Check.MISSING_PARAMETER) || this.checks.contains(Check.UNKNOWN_PARAMETER)) {
-            parameterBlocks = ParameterReference.blocks(content, namespaces);
+            parameterBlocks = ParameterReference.blocks(content, tags, namespaces);
         }
 
         Map<Integer, Set<String>> blocks = ParameterReference.namesByComponent(parameterBlocks);
 
-        for (int start = TemplateReference.nextTag(content, 0); start >= 0 && !this.monitor.isCanceled(); start =
-            TemplateReference.nextTag(content, start + 1)) {
-            TemplateReference.Tag tag;
-            if (content.startsWith("</", start)) {
-                tag = null;
-            }
-            else {
-                tag = TemplateReference.Tag.parse(content, start);
+        for (TemplateReference.TagAt tagAt : tags) {
+            if (this.monitor.isCanceled()) {
+                break;
             }
 
-            if (tag != null) {
-                boolean needsClasses =
-                    this.checks.contains(Check.UNKNOWN_COMPONENT_ID) || this.checks.contains(Check.MISSING_PARAMETER);
-                if (needsClasses && classes == null) {
-                    classes = TemplateLocator.findClasses(template, this.monitor);
-                }
-                validateTag(tag, namespaces, classes, blocks, problems);
+            if (tagAt.endTag()) {
+                continue;
             }
+
+            boolean needsClasses =
+                this.checks.contains(Check.UNKNOWN_COMPONENT_ID) || this.checks.contains(Check.MISSING_PARAMETER);
+            if (needsClasses && classes == null) {
+                classes = TemplateLocator.findClasses(template, this.monitor);
+            }
+            validateTag(tagAt.tag(), namespaces, classes, blocks, problems);
         }
 
         if (this.checks.contains(Check.UNKNOWN_PARAMETER)) {
@@ -208,7 +206,7 @@ public final class TemplateValidator {
         }
 
         if (this.checks.contains(Check.DUPLICATE_ID)) {
-            validateDuplicateIds(content, namespaces, problems);
+            validateDuplicateIds(content, tags, namespaces, problems);
         }
 
         if (this.checks.contains(Check.RENDERED_COMMENT)) {
@@ -457,23 +455,19 @@ public final class TemplateValidator {
     /// Component ids and block ids used more than once, ignoring case: Tapestry fails to load the
     /// page. Ids inside `<t:remove>` don't count, as Tapestry drops its content while parsing.
     private static void validateDuplicateIds(String content,
+                                             List<TemplateReference.TagAt> tags,
                                              TemplateReference.Namespaces namespaces,
                                              List<Problem> problems) {
         Map<String, TemplateReference> components = new HashMap<>();
         Map<String, TemplateReference> blocks = new HashMap<>();
         int removeDepth = 0;
-        for (int start = TemplateReference.nextTag(content, 0); start >= 0; start =
-            TemplateReference.nextTag(content, start + 1)) {
-            TemplateReference.Tag tag = TemplateReference.Tag.parse(content, start);
-            if (tag == null) {
-                continue;
-            }
-
+        for (TemplateReference.TagAt tagAt : tags) {
+            TemplateReference.Tag tag = tagAt.tag();
             String prefix = TemplateReference.prefix(tag.name());
             String localName = TemplateReference.localName(tag.name());
             boolean tapestryElement = namespaces.isTapestry(prefix);
             if (tapestryElement && localName.equalsIgnoreCase("remove")) {
-                if (content.startsWith("</", start)) {
+                if (tagAt.endTag()) {
                     removeDepth = Math.max(0, removeDepth - 1);
                 }
                 else if (!tag.isSelfClosing(content)) {
@@ -483,7 +477,7 @@ public final class TemplateValidator {
                 continue;
             }
 
-            if (removeDepth > 0 || content.startsWith("</", start)) {
+            if (removeDepth > 0 || tagAt.endTag()) {
                 continue;
             }
 

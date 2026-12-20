@@ -95,7 +95,8 @@ public final class TemplateScanBenchmark {
         scanners.put("references", TemplateScanBenchmark::references);
         scanners.put("blocks", content -> {
             TemplateReference.Namespaces namespaces = TemplateReference.Namespaces.of(content);
-            return ParameterReference.blocks(content, namespaces).size();
+            List<TemplateReference.TagAt> tags = TemplateReference.tags(content);
+            return ParameterReference.blocks(content, tags, namespaces).size();
         });
         scanners.put("messageKeys", content -> TemplateReference.messageKeys(content).size());
         scanners.put("expressions", TemplateScanBenchmark::expressions);
@@ -109,13 +110,14 @@ public final class TemplateScanBenchmark {
     /// The text work of [TemplateValidator#validate] with the default checks, in its order.
     private static int validator(String content) {
         TemplateReference.Namespaces namespaces = TemplateReference.Namespaces.of(content);
-        List<ParameterReference.Block> blocks = ParameterReference.blocks(content, namespaces);
+        List<TemplateReference.TagAt> tags = TemplateReference.tags(content);
+        List<ParameterReference.Block> blocks = ParameterReference.blocks(content, tags, namespaces);
         int result = ParameterReference.namesByComponent(blocks).size();
-        result += references(content); // validateTag
+        result += references(tags, namespaces); // validateTag
         result += TemplateReference.messageKeys(content).size(); // validateMessages
         result += expressions(content); // validateExpressions
         result += root(content); // validateRoot
-        result += references(content); // validateDuplicateIds
+        result += references(tags, namespaces); // validateDuplicateIds
         result += RenderedComments.find(content).size(); // validateComments
         return result;
     }
@@ -145,6 +147,19 @@ public final class TemplateScanBenchmark {
             TemplateReference.Tag tag = TemplateReference.Tag.parse(content, start);
             if (tag != null) {
                 List<TemplateReference> references = TemplateReference.references(tag, namespaces, false);
+                result += references.size();
+            }
+        }
+
+        return result;
+    }
+
+    /// The references of the start tags in `tags`.
+    private static int references(List<TemplateReference.TagAt> tags, TemplateReference.Namespaces namespaces) {
+        int result = 0;
+        for (TemplateReference.TagAt tagAt : tags) {
+            if (!tagAt.endTag()) {
+                List<TemplateReference> references = TemplateReference.references(tagAt.tag(), namespaces, false);
                 result += references.size();
             }
         }

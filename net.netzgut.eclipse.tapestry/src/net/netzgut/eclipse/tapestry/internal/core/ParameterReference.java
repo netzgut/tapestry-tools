@@ -73,22 +73,20 @@ public record ParameterReference(String component,
                  TemplateReference.Tag component) {
     }
 
-    /// The `<p:name>` blocks inside a component in `template`, in document order. One pass over the
-    /// template, however many blocks it has.
-    static List<Block> blocks(String template, TemplateReference.Namespaces namespaces) {
+    /// The `<p:name>` blocks inside a component in `template`, in document order. One pass over its
+    /// tags, however many blocks it has.
+    ///
+    /// @param tags the tags of `template`, see [TemplateReference#tags(String)]
+    static List<Block> blocks(String template,
+                              List<TemplateReference.TagAt> tags,
+                              TemplateReference.Namespaces namespaces) {
         List<Block> blocks = new ArrayList<>();
         OpenElements open = new OpenElements(template, namespaces);
-        for (int start = TemplateReference.nextTag(template, 0); start >= 0; start =
-            TemplateReference.nextTag(template, start + 1)) {
-            TemplateReference.Tag tag = TemplateReference.Tag.parse(template, start);
-            if (tag == null) {
-                continue;
-            }
-
+        for (TemplateReference.TagAt tagAt : tags) {
             // The component of a block is the one open before its tag, so look before adding the tag
-            boolean startTag = !template.startsWith("</", start);
+            TemplateReference.Tag tag = tagAt.tag();
             String prefix = TemplateReference.prefix(tag.name());
-            if (startTag && namespaces.isParameter(prefix)) {
+            if (!tagAt.endTag() && namespaces.isParameter(prefix)) {
                 TemplateReference.Tag component = open.innermostComponent();
                 if (component != null) {
                     ParameterReference parameter = block(tag, component, namespaces);
@@ -96,7 +94,7 @@ public record ParameterReference(String component,
                 }
             }
 
-            open.add(start, tag);
+            open.add(tag, tagAt.endTag());
         }
 
         return blocks;
@@ -214,7 +212,8 @@ public record ParameterReference(String component,
             TemplateReference.nextTag(template, start + 1)) {
             TemplateReference.Tag tag = TemplateReference.Tag.parse(template, start);
             if (tag != null) {
-                open.add(start, tag);
+                boolean endTag = template.startsWith("</", start);
+                open.add(tag, endTag);
             }
         }
 
@@ -238,9 +237,9 @@ public record ParameterReference(String component,
             this.namespaces = namespaces;
         }
 
-        /// Adds the start or end tag `tag` at `start`.
-        void add(int start, TemplateReference.Tag tag) {
-            if (this.template.startsWith("</", start)) {
+        /// Adds the next start or end tag.
+        void add(TemplateReference.Tag tag, boolean endTag) {
+            if (endTag) {
                 close(tag.name());
             }
             else if (tag.end() < this.template.length()

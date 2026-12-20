@@ -188,6 +188,29 @@ class TemplateReferenceTest {
         assertNull(tag);
     }
 
+    @Test
+    void listsParsableTagsOutsideCommentsWithTheirStart() {
+        // ARRANGE
+        String template = "<a><!-- <b> --><c/>x < y<!DOCTYPE><d title='<e>'></d></a>";
+
+        // ACT
+        List<TemplateReference.TagAt> tags = TemplateReference.tags(template);
+
+        // ASSERT
+        List<String> found = new ArrayList<>();
+        for (TemplateReference.TagAt tagAt : tags) {
+            String slash = "";
+            if (tagAt.endTag()) {
+                slash = "/";
+            }
+
+            found.add(tagAt.start() + slash + tagAt.tag().name());
+        }
+
+        // <e> inside the value is listed, as nextTag walks to every <
+        assertEquals(List.of("0a", "15c", "34d", "44e", "49/d", "53/a"), found);
+    }
+
     @ParameterizedTest(name = "{0}")
     @CsvSource(
         delimiter = '|',
