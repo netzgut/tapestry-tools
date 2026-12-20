@@ -162,24 +162,19 @@ public final class TemplateScanBenchmark {
         return result;
     }
 
+    /// What `validateRoot` does: whether the fixes apply, without building their text.
     private static int root(String content) {
-        TemplateReference.Tag root = RootContainer.uncontainedRoot(content);
-        if (root == null) {
+        RootContainer.Root finished = RootContainer.finishedRoot(content);
+        if (finished == null) {
             return 0;
         }
 
-        TemplateEdit wrap = RootContainer.wrap(content);
-        TemplateEdit element = RootContainer.toComponentElement(content);
-        int result = 1;
-        if (wrap != null) {
-            result++;
+        TemplateReference.Attribute type = RootContainer.componentType(content, finished.tag());
+        if (type == null) {
+            return 1;
         }
 
-        if (element != null) {
-            result++;
-        }
-
-        return result;
+        return 2;
     }
 
     private static Cost measure(List<Template> templates, ToIntFunction<String> scanner) {

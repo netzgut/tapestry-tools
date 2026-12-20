@@ -567,19 +567,21 @@ public final class TemplateValidator {
 
     /// An HTML root element, if [RootContainer#wrap(String)] can fix it: an unfinished template
     /// gets no marker whose quick fix would do nothing. A root with `t:type` can also become the
-    /// component element itself.
+    /// component element itself. Only checks that the fixes apply, without building their text.
     private static void validateRoot(String content, List<Problem> problems) {
-        TemplateReference.Tag root = RootContainer.uncontainedRoot(content);
-        if (root == null || RootContainer.wrap(content) == null) {
+        RootContainer.Root finished = RootContainer.finishedRoot(content);
+        if (finished == null) {
             return;
         }
 
+        TemplateReference.Tag root = finished.tag();
         String name = root.name();
         int nameOffset = root.nameOffset();
         int nameLength = name.length();
         List<Fix> fixes = new ArrayList<>();
         fixes.add(Fix.WRAP_IN_CONTAINER);
-        if (RootContainer.toComponentElement(content) != null) {
+        TemplateReference.Attribute type = RootContainer.componentType(content, root);
+        if (type != null) {
             fixes.add(Fix.CONVERT_TO_ELEMENT);
         }
 

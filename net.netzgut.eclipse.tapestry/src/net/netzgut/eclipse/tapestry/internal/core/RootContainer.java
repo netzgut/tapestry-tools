@@ -36,6 +36,15 @@ public final class RootContainer {
     private static final String INSTRUCTION_START    = "<?";
     private static final String INSTRUCTION_END      = "?>";
 
+    /// A finished HTML root element.
+    ///
+    /// @param tag its start tag
+    /// @param start the `<` of its start tag
+    /// @param end the offset after its end tag, or after its start tag if that closes itself
+    /// @param endTag the `<` of its end tag, or -1 if the start tag closes itself
+    record Root(TemplateReference.Tag tag, int start, int end, int endTag) {
+    }
+
     /// Text removed from the root's start tag: `[start, end)`.
     private record Span(int start, int end) {
     }
@@ -68,33 +77,63 @@ public final class RootContainer {
         return root;
     }
 
-    /// The edit that wraps the root element in a `<t:container>`; `null` if it is one already, or
-    /// the element is unfinished.
-    public static TemplateEdit wrap(String template) {
+    /// The HTML root element if it is finished, as [#wrap(String)] needs it; `null` if there is
+    /// none, or it is unfinished.
+    static Root finishedRoot(String template) {
         TemplateReference.Tag root = uncontainedRoot(template);
-        if (root == null) {
+        if (root == null || !isComplete(template, root)) {
             return null;
         }
 
         int start = root.nameOffset() - 1;
         int startTagEnd = root.end();
-        if (!isComplete(template, root)) {
+        if (isSelfClosing(template, root)) {
+            return new Root(root, start, startTagEnd + 1, -1);
+        }
+
+        int endTag = matchingEndTag(template, startTagEnd);
+        if (endTag < 0) {
             return null;
         }
 
-        int end;
-        if (isSelfClosing(template, root)) {
-            end = startTagEnd + 1;
-        }
-        else {
-            int endTag = matchingEndTag(template, startTagEnd);
-            if (endTag < 0) {
-                return null;
-            }
+        TemplateReference.Tag rootEndTag = TemplateReference.Tag.parse(template, endTag);
+        int end = rootEndTag.end() + 1;
+        return new Root(root, start, end, endTag);
+    }
 
-            TemplateReference.Tag rootEndTag = TemplateReference.Tag.parse(template, endTag);
-            end = rootEndTag.end() + 1;
+    /// The `t:type` of the root start tag `root` if an element name can carry it, as
+    /// [#toComponentElement(String)] needs it; `null` otherwise.
+    static TemplateReference.Attribute componentType(String template, TemplateReference.Tag root) {
+        TemplateReference.Namespaces namespaces = TemplateReference.Namespaces.of(template);
+        TemplateReference.Attribute type = null;
+        for (TemplateReference.Attribute attribute : root.attributes()) {
+            String attributeName = attribute.name();
+            String attributePrefix = TemplateReference.prefix(attributeName);
+            String localName = TemplateReference.localName(attributeName);
+            if (namespaces.isTapestry(attributePrefix) && localName.equalsIgnoreCase(TYPE_ATTRIBUTE)) {
+                type = attribute;
+            }
         }
+
+        if (type == null || !isComponentType(type.value())) {
+            return null;
+        }
+
+        return type;
+    }
+
+    /// The edit that wraps the root element in a `<t:container>`; `null` if it is one already, or
+    /// the element is unfinished.
+    public static TemplateEdit wrap(String template) {
+        Root finished = finishedRoot(template);
+        if (finished == null) {
+            return null;
+        }
+
+        TemplateReference.Tag root = finished.tag();
+        int start = finished.start();
+        int startTagEnd = root.end();
+        int end = finished.end();
 
         // Each moved declaration takes the whitespace before it along, so line breaks survive
         StringBuilder declarations = new StringBuilder();
@@ -148,23 +187,14 @@ public final class RootContainer {
     /// `<div t:type="layout/main" class="a">` becomes `<t:layout.main class="a">`, with Tapestry
     /// rendering the same. `null` if the root has no plain component type, or is unfinished.
     public static TemplateEdit toComponentElement(String template) {
-        TemplateReference.Tag root = uncontainedRoot(template);
-        if (root == null || !isComplete(template, root)) {
+        Root finished = finishedRoot(template);
+        if (finished == null) {
             return null;
         }
 
-        TemplateReference.Namespaces namespaces = TemplateReference.Namespaces.of(template);
-        TemplateReference.Attribute type = null;
-        for (TemplateReference.Attribute attribute : root.attributes()) {
-            String attributeName = attribute.name();
-            String attributePrefix = TemplateReference.prefix(attributeName);
-            String localName = TemplateReference.localName(attributeName);
-            if (namespaces.isTapestry(attributePrefix) && localName.equalsIgnoreCase(TYPE_ATTRIBUTE)) {
-                type = attribute;
-            }
-        }
-
-        if (type == null || !isComponentType(type.value())) {
+        TemplateReference.Tag root = finished.tag();
+        TemplateReference.Attribute type = componentType(template, root);
+        if (type == null) {
             return null;
         }
 
@@ -173,7 +203,7 @@ public final class RootContainer {
         String componentType = type.value();
         String elementName = prefix + ":" + componentType.replace('/', '.');
 
-        int start = root.nameOffset() - 1;
+        int start = finished.start();
         String rootName = root.name();
         int nameEnd = root.nameOffset() + rootName.length();
         int startTagEnd = root.end();
@@ -185,22 +215,13 @@ public final class RootContainer {
         text.append('<').append(elementName);
         text.append(template, nameEnd, typeStart);
         text.append(template, typeEnd, startTagEnd + 1);
-        int end;
-        if (isSelfClosing(template, root)) {
-            end = startTagEnd + 1;
-        }
-        else {
-            int endTag = matchingEndTag(template, startTagEnd);
-            if (endTag < 0) {
-                return null;
-            }
-
-            TemplateReference.Tag rootEndTag = TemplateReference.Tag.parse(template, endTag);
-            end = rootEndTag.end() + 1;
+        int endTag = finished.endTag();
+        if (endTag >= 0) {
             text.append(template, startTagEnd + 1, endTag);
             text.append("</").append(elementName).append('>');
         }
 
+        int end = finished.end();
         return new TemplateEdit(start, end - start, text.toString());
     }
 
